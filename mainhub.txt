@@ -1,5 +1,5 @@
 -- ============================================================
--- HDANH HUB - BLOX FRUIT (NovaUILibrary + Full attack.txt)
+-- HDANH HUB - BLOX FRUIT (Full Code - NovaUILibrary + Attack.txt)
 -- ============================================================
 repeat task.wait() until game:IsLoaded()
 
@@ -14,12 +14,14 @@ local LP = Players.LocalPlayer
 local Net       = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
 local RE_Attack = Net:WaitForChild("RE/RegisterAttack")
 local RE_Hit    = Net:WaitForChild("RE/RegisterHit")
-local CommF     = ReplicatedStorage.Remotes.CommF_
+local CommF     = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommF_")
 
+-- Tải script fixlag hỗ trợ
 pcall(function()
 	loadstring(game:HttpGet("https://raw.githubusercontent.com/hdanh1011/fixlag/refs/heads/main/fixlagbyhdanh.lua"))()
 end)
 
+-- Kiểm tra executor
 local ALLOWED_EXECUTORS = {
 	"Delta", "Arceus", "Xeno", "Swift", "Volcano", "CodeX",
 	"KRNL", "Solara", "AWP", "Wave", "Fluxus", "Ronix"
@@ -50,37 +52,29 @@ if not isExecutorAllowed() then
 end
 
 -- ============================================================
--- CẤU HÌNH (Từ attack.txt + HDanh Hub)
+-- CẤU HÌNH
 -- ============================================================
-_G.TuDanhXa       = true
-_G.TuDongCayCap   = false
-_G.TuDongDanhBoss = false
-_G.ChonBoss       = "The Gorilla King"
-_G.BanKinhDanh    = 60
-_G.TocDoDanh      = 0.03
-_G.LoaiVuKhi      = "Melee"
-_G.DungBypass     = true
-_G.DoCaoLoLung    = 20
-_G.GomQuai        = true
+_G.TuDanhXa          = true
+_G.TuDongCayCap      = false
+_G.TuDongDanhBoss    = false
+_G.GomQuai           = true
+_G.DungBypass        = true
+
+_G.ChonBoss          = "The Gorilla King"
+_G.LoaiVuKhi         = "Melee" -- "Melee", "Sword", "Blox Fruit", "Gun"
+_G.BanKinhDanh       = 80
+_G.TocDoDanh         = 0.03
+_G.DoCaoLoLung       = 24
+_G.TocDoBay          = 200
 _G.KhoangCachDuoiChan = 4
-_G.TocDoBay       = 180
 
 local ExtraConfig = {
 	AutoNearMob     = false,
-	AutoBone        = false,
 	AutoRandomBone  = false,
-	AutoCake        = false,
-	AutoEcto        = false,
-	AutoChest       = false,
-	AutoKitsune     = false,
-	AutoSeaEvent    = false,
-	AutoMirage      = false,
-	AutoPrehistoric = false,
 	LockMoon        = false,
 	AutoRaceAwaken  = false,
 	SelectedChip    = "Flame",
 	AutoBuyChip     = false,
-	AutoStartRaid   = false,
 	AutoAwakenFruit = false,
 	AutoStats = {
 		Melee = false,
@@ -91,14 +85,13 @@ local ExtraConfig = {
 	}
 }
 
--- Biến trạng thái (Từ attack.txt)
+-- Biến trạng thái nhiệm vụ & neo độ cao
 local _lastQuestTime = 0
 local Mon, NameMon, NameQuest, QuestLv
-local _farmPos = nil
 local _anchorY = nil
-local _anchorTargetName = nil
+local _anchorKey = nil
 
--- Dữ liệu Boss (Từ attack.txt)
+-- Dữ liệu Boss
 local BossData = {
 	["The Gorilla King"] = CFrame.new(-1088.75, 8.13, -488.55),
 	["Bobby"]            = CFrame.new(-1087.37, 46.94, 4040.14),
@@ -119,62 +112,60 @@ local BossData = {
 }
 
 -- ============================================================
--- QUÉT REMOTE BYPASS (Nguyên bản từ attack.txt)
+-- QUÉT REMOTE BYPASS (Từ attack.txt)
 -- ============================================================
 local signedRemote, signedId
 for _, container in ipairs({
-	ReplicatedStorage.Util, ReplicatedStorage.Common,
-	ReplicatedStorage.Remotes, ReplicatedStorage.Assets,
-	ReplicatedStorage.FX,
+	ReplicatedStorage:FindFirstChild("Util"),
+	ReplicatedStorage:FindFirstChild("Common"),
+	ReplicatedStorage:FindFirstChild("Remotes"),
+	ReplicatedStorage:FindFirstChild("Assets"),
+	ReplicatedStorage:FindFirstChild("FX"),
 }) do
-	for _, obj in ipairs(container:GetChildren()) do
-		if obj:IsA("RemoteEvent") and obj:GetAttribute("Id") then
-			signedRemote, signedId = obj, obj:GetAttribute("Id")
+	if container then
+		for _, obj in ipairs(container:GetChildren()) do
+			if obj:IsA("RemoteEvent") and obj:GetAttribute("Id") then
+				signedRemote, signedId = obj, obj:GetAttribute("Id")
+			end
 		end
+		container.ChildAdded:Connect(function(o)
+			if o:IsA("RemoteEvent") and o:GetAttribute("Id") then
+				signedRemote, signedId = o, o:GetAttribute("Id")
+			end
+		end)
 	end
-	container.ChildAdded:Connect(function(o)
-		if o:IsA("RemoteEvent") and o:GetAttribute("Id") then
-			signedRemote, signedId = o, o:GetAttribute("Id")
-		end
-	end)
 end
 
 -- ============================================================
--- CHỐNG AFK (Nguyên bản từ attack.txt)
+-- CHỐNG AFK
 -- ============================================================
 LP.Idled:Connect(function()
-	VirtualUser:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
-	task.wait(1)
-	VirtualUser:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+	pcall(function()
+		VirtualUser:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+		task.wait(1)
+		VirtualUser:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+	end)
 end)
 
 -- ============================================================
--- HÀM HỖ TRỢ (Từ attack.txt)
+-- HÀM HỖ TRỢ VŨ KHÍ & HAKI
 -- ============================================================
 local function getWeapon()
 	local char = LP.Character
 	if not char then return nil end
 	local eq = char:FindFirstChildOfClass("Tool")
-	if eq then
-		local tip = eq.ToolTip
-		if (_G.LoaiVuKhi == "Melee" and tip == "Melee")
-		or (_G.LoaiVuKhi == "Sword" and tip == "Sword")
-		or (_G.LoaiVuKhi == "Blox Fruit" and tip == "Blox Fruit")
-		or (_G.LoaiVuKhi == "Gun" and tip == "Gun") then
-			return eq
-		end
+	if eq and eq.ToolTip == _G.LoaiVuKhi then
+		return eq
 	end
-	for _, t in ipairs(LP.Backpack:GetChildren()) do
-		if t:IsA("Tool") then
-			local tip = t.ToolTip
-			if (_G.LoaiVuKhi == "Melee" and tip == "Melee")
-			or (_G.LoaiVuKhi == "Sword" and tip == "Sword")
-			or (_G.LoaiVuKhi == "Blox Fruit" and tip == "Blox Fruit")
-			or (_G.LoaiVuKhi == "Gun" and tip == "Gun") then
+	local bp = LP:FindFirstChild("Backpack")
+	if bp then
+		for _, t in ipairs(bp:GetChildren()) do
+			if t:IsA("Tool") and t.ToolTip == _G.LoaiVuKhi then
 				return t
 			end
 		end
 	end
+	return nil
 end
 
 local function equipWeapon(t)
@@ -186,59 +177,111 @@ local function equipWeapon(t)
 	end
 end
 
-local function AutoHaki()
+local function autoHaki()
 	local char = LP.Character
 	if char and not char:FindFirstChild("HasBuso") then
 		pcall(function() CommF:InvokeServer("Buso") end)
 	end
 end
 
--- Neo độ cao cố định để không bị bay leo dần lên cao
-local function BKP(cf, dt)
-	local char = LP.Character
+-- ============================================================
+-- CƠ CHẾ BAY + LƠ LỬNG + GOM QUÁI 1 CHỖ DƯỚI CHÂN PLAYER
+-- ============================================================
+local function setNoClip(char, enabled)
 	if not char then return end
-	local hrp = char:FindFirstChild("HumanoidRootPart")
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if not hrp or not hum or hum.Health <= 0 then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CanCollide = not enabled
+		end
+	end
+end
 
-	if hum.Sit then hum.Sit = false end
-
+local function ensureBodyClip(hrp)
+	if not hrp then return nil end
 	local bv = hrp:FindFirstChild("BodyClip")
 	if not bv then
 		bv = Instance.new("BodyVelocity")
 		bv.Name = "BodyClip"
-		bv.MaxForce = Vector3.new(100000, 100000, 100000)
+		bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
 		bv.Velocity = Vector3.zero
 		bv.Parent = hrp
 	end
+	return bv
+end
 
-	for _, v in ipairs(char:GetDescendants()) do
-		if v:IsA("BasePart") and v.CanCollide then
-			v.CanCollide = false
-		end
+local function clearMovementState(char, hrp)
+	if hrp and hrp:FindFirstChild("BodyClip") then
+		hrp.BodyClip:Destroy()
 	end
+	setNoClip(char, false)
+end
 
-	local delta = cf.Position - hrp.Position
+local function flyAndHover(targetCF, speed, dt)
+	local char = LP.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hum or not hrp or hum.Health <= 0 then return end
+
+	if hum.Sit then hum.Sit = false end
+	setNoClip(char, true)
+	local bv = ensureBodyClip(hrp)
+
+	local delta = targetCF.Position - hrp.Position
 	local dist = delta.Magnitude
-	local stepDt = dt or 0.05
 
-	if dist <= 3.5 then
-		bv.Velocity = Vector3.zero
+	if dist <= 4 then
+		if bv then bv.Velocity = Vector3.zero end
 		hrp.AssemblyLinearVelocity = Vector3.zero
-		_farmPos = hrp.Position
 		return
 	end
 
-	local speed = math.max(_G.TocDoBay, 60)
-	local step = math.min(dist, speed * stepDt)
-	local nextPos = hrp.Position + delta.Unit * step
-	bv.Velocity = delta.Unit * speed
-	hrp.CFrame = CFrame.new(nextPos)
-	_farmPos = nextPos
+	local moveSpeed = math.max(speed or _G.TocDoBay, 60)
+	local step = math.min(dist, moveSpeed * (dt or 0.05))
+	if bv then bv.Velocity = delta.Unit * moveSpeed end
+	hrp.CFrame = CFrame.new(hrp.Position + delta.Unit * step)
+end
+
+local function gatherMobsUnderFeet(hrp, targetName, offsetY)
+	if not _G.GomQuai or not hrp then return end
+
+	-- 1 điểm cố định ngay dưới chân người chơi
+	local gatherCF = CFrame.new(
+		hrp.Position.X,
+		hrp.Position.Y - (offsetY or _G.KhoangCachDuoiChan),
+		hrp.Position.Z
+	)
+
+	local enemies = Workspace:FindFirstChild("Enemies")
+	if not enemies then return end
+
+	for _, mob in ipairs(enemies:GetChildren()) do
+		local mhrp = mob:FindFirstChild("HumanoidRootPart")
+		local mhum = mob:FindFirstChildOfClass("Humanoid")
+		if mhrp and mhum and mhum.Health > 0 then
+			local matched = (not targetName or targetName == "") or string.find(mob.Name, targetName, 1, true) ~= nil
+			if matched then
+				pcall(function()
+					mhrp.CFrame = gatherCF
+					mhrp.AssemblyLinearVelocity = Vector3.zero
+					mhrp.AssemblyAngularVelocity = Vector3.zero
+					mhrp.Size = Vector3.new(60, 60, 60)
+					mhrp.CanCollide = false
+					mhum.WalkSpeed = 0
+					mhum.JumpPower = 0
+					local anim = mhum:FindFirstChildOfClass("Animator")
+					if anim then anim:Destroy() end
+				end)
+			end
+		end
+	end
+
+	pcall(function()
+		sethiddenproperty(LP, "SimulationRadius", math.huge)
+	end)
 end
 
 -- ============================================================
--- CHECK LEVEL (Nguyên bản từ attack.txt)
+-- CHECK LEVEL & ĐÁNH XA (Từ attack.txt)
 -- ============================================================
 function CheckLevel()
 	local lvl = LP.Data.Level.Value
@@ -316,16 +359,15 @@ function CheckLevel()
 	end
 end
 
--- ============================================================
--- QUÉT & BẮN HIT (Nguyên bản từ attack.txt)
--- ============================================================
 local function scanTargets(radius, targetName)
 	local char = LP.Character
 	if not char then return {}, nil end
 	local hrp = char:FindFirstChild("HumanoidRootPart")
 	if not hrp then return {}, nil end
+
 	local origin = hrp.Position
 	local list, firstHead = {}, nil
+	local filter = (targetName and targetName ~= "") and targetName or nil
 
 	local function search(container)
 		if not container then return end
@@ -334,26 +376,30 @@ local function scanTargets(radius, targetName)
 				local mhrp = mob:FindFirstChild("HumanoidRootPart")
 				local mhum = mob:FindFirstChild("Humanoid")
 				if mhrp and mhum and mhum.Health > 0 and (mhrp.Position - origin).Magnitude <= radius then
-					if not targetName or string.find(mob.Name, targetName) then
+					if not filter or string.find(mob.Name, filter, 1, true) then
 						for _, part in ipairs(mob:GetChildren()) do
 							if part:IsA("BasePart") then
-								table.insert(list, {mob, part})
+								table.insert(list, { mob, part })
 							end
 						end
-						if not firstHead then firstHead = mob:FindFirstChild("Head") or mhrp end
+						if not firstHead then
+							firstHead = mob:FindFirstChild("Head") or mhrp
+						end
 					end
 				end
 			end
 		end
 	end
+
 	search(Workspace:FindFirstChild("Enemies"))
 	search(Workspace:FindFirstChild("Characters"))
-
 	return list, firstHead
 end
 
 local function fireAttack()
-	pcall(function() RE_Attack:FireServer(1e-9) end)
+	pcall(function()
+		RE_Attack:FireServer(1e-9)
+	end)
 end
 
 local function fireHit(head, list)
@@ -469,81 +515,79 @@ local function makeTab(name)
 end
 
 local Tabs = {
-	Info = makeTab("Thông Tin"),
-	Farm = makeTab("Cày Cấp"),
-	Boss = makeTab("Đánh Boss"),
-	Event = makeTab("Sự Kiện"),
-	Items = makeTab("Lấy & Nâng Cấp Vật Phẩm"),
-	Raid = makeTab("Đột Kích"),
-	Stats = makeTab("Chỉ Số"),
+	Info     = makeTab("Thông Tin"),
+	Farm     = makeTab("Cày Cấp & Gom Quái"),
+	Boss     = makeTab("Đánh Boss"),
+	Attack   = makeTab("Đánh Xa"),
+	Settings = makeTab("Cài Đặt"),
 	Teleport = makeTab("Dịch Chuyển"),
-	Race = makeTab("Nâng Cấp Chủng Tộc"),
-	Settings = makeTab("Cài Đặt")
+	Stats    = makeTab("Chỉ Số"),
+	Raid     = makeTab("Đột Kích"),
+	Event    = makeTab("Sự Kiện"),
+	Race     = makeTab("Nâng Cấp Chủng Tộc")
 }
 
 Tabs.Info:Label("HDanh Hub - Blox Fruit (NovaUILibrary)")
 Tabs.Info:Label("Người chơi: " .. LP.Name)
 
-Tabs.Farm:Toggle("Tự Động Cày Cấp", false, function(Value)
-	_G.TuDongCayCap = Value
+Tabs.Farm:Toggle("Tự Động Cày Cấp", false, function(v)
+	_G.TuDongCayCap = v
 	_anchorY = nil
-	if Value then _G.TuDongDanhBoss = false end
+	if v then _G.TuDongDanhBoss = false end
 end)
-
-Tabs.Farm:Toggle("Đánh Quái Gần Nhất", false, function(Value)
-	ExtraConfig.AutoNearMob = Value
-	_anchorY = nil
-end)
-
-Tabs.Farm:Toggle("Gom Quái Dưới Chân Player", true, function(Value)
-	_G.GomQuai = Value
-end)
-
-Tabs.Farm:Slider("Độ Cao Lơ Lửng", 3, 50, _G.DoCaoLoLung, function(Value)
-	_G.DoCaoLoLung = tonumber(Value) or 20
+Tabs.Farm:Toggle("Đánh Quái Gần Nhất", false, function(v)
+	ExtraConfig.AutoNearMob = v
 	_anchorY = nil
 end)
-
-Tabs.Farm:Slider("Khoảng Cách Quái Dưới Chân", 1, 12, _G.KhoangCachDuoiChan, function(Value)
-	_G.KhoangCachDuoiChan = tonumber(Value) or 4
+Tabs.Farm:Toggle("Gom Quái Dưới Chân Player", true, function(v)
+	_G.GomQuai = v
 end)
-
-Tabs.Farm:Toggle("Auto Bone", false, function(v) ExtraConfig.AutoBone = v end)
-Tabs.Farm:Toggle("Auto Random Bone", false, function(v) ExtraConfig.AutoRandomBone = v end)
-Tabs.Farm:Toggle("Auto Cake Prince", false, function(v) ExtraConfig.AutoCake = v end)
-Tabs.Farm:Toggle("Auto Ectoplasm", false, function(v) ExtraConfig.AutoEcto = v end)
-Tabs.Farm:Toggle("Auto Chest", false, function(v) ExtraConfig.AutoChest = v end)
+Tabs.Farm:Slider("Độ Cao Lơ Lửng", 4, 50, _G.DoCaoLoLung, function(v)
+	_G.DoCaoLoLung = tonumber(v) or 24
+	_anchorY = nil
+end)
+Tabs.Farm:Slider("Khoảng Cách Quái Dưới Chân", 1, 12, _G.KhoangCachDuoiChan, function(v)
+	_G.KhoangCachDuoiChan = tonumber(v) or 4
+end)
+Tabs.Farm:Slider("Tốc Độ Bay", 80, 400, _G.TocDoBay, function(v)
+	_G.TocDoBay = tonumber(v) or 200
+end)
 
 Tabs.Boss:Dropdown("Chọn Boss", {
 	"The Gorilla King", "Bobby", "The Saw", "Yeti", "Mob Leader", "Vice Admiral",
 	"Warden", "Chief Warden", "Swan", "Magma Admiral", "Fishman Lord", "Wysper",
 	"Thunder God", "Cyborg", "Ice Admiral", "Greybeard"
-}, _G.ChonBoss, function(Option)
-	_G.ChonBoss = typeof(Option) == "table" and Option[1] or Option
+}, _G.ChonBoss, function(v)
+	_G.ChonBoss = typeof(v) == "table" and v[1] or v
 	_anchorY = nil
 end)
-
-Tabs.Boss:Toggle("Tự Động Đánh Boss", false, function(Value)
-	_G.TuDongDanhBoss = Value
+Tabs.Boss:Toggle("Tự Động Đánh Boss", false, function(v)
+	_G.TuDongDanhBoss = v
 	_anchorY = nil
-	if Value then _G.TuDongCayCap = false end
+	if v then _G.TuDongCayCap = false end
 end)
 
-Tabs.Event:Toggle("Auto Đảo Cáo (Kitsune)", false, function(v) ExtraConfig.AutoKitsune = v end)
-Tabs.Event:Toggle("Auto Sea Event", false, function(v) ExtraConfig.AutoSeaEvent = v end)
-Tabs.Event:Toggle("Auto Mirage Island", false, function(v) ExtraConfig.AutoMirage = v end)
-Tabs.Event:Toggle("Auto Prehistoric Island", false, function(v) ExtraConfig.AutoPrehistoric = v end)
-Tabs.Event:Toggle("Khóa Góc Nhìn Trăng Tròn", false, function(v) ExtraConfig.LockMoon = v end)
-Tabs.Race:Toggle("Auto Kích Hoạt Tộc", false, function(v) ExtraConfig.AutoRaceAwaken = v end)
-
-Tabs.Raid:Dropdown("Chọn Chip Đột Kích", {
-	"Flame", "Ice", "Quake", "Light", "Dark", "Spider", "Rumble", "Magma", "Buddha", "Dough"
-}, ExtraConfig.SelectedChip, function(v)
-	ExtraConfig.SelectedChip = typeof(v) == "table" and v[1] or v
+Tabs.Attack:Toggle("Tự Động Đánh Xa", true, function(v) _G.TuDanhXa = v end)
+Tabs.Attack:Toggle("Dùng Bypass", true, function(v) _G.DungBypass = v end)
+Tabs.Attack:Dropdown("Loại Vũ Khí", { "Melee", "Sword", "Blox Fruit", "Gun" }, _G.LoaiVuKhi, function(v)
+	_G.LoaiVuKhi = typeof(v) == "table" and v[1] or v
 end)
-Tabs.Raid:Toggle("Auto Buy Chip", false, function(v) ExtraConfig.AutoBuyChip = v end)
-Tabs.Raid:Toggle("Auto Start Raid", false, function(v) ExtraConfig.AutoStartRaid = v end)
-Tabs.Raid:Toggle("Auto Awaken Fruit", false, function(v) ExtraConfig.AutoAwakenFruit = v end)
+Tabs.Attack:Slider("Bán Kính Đánh", 20, 200, _G.BanKinhDanh, function(v)
+	_G.BanKinhDanh = tonumber(v) or 80
+end)
+Tabs.Attack:Slider("Tốc Độ Đánh", 0.01, 1, _G.TocDoDanh, function(v)
+	_G.TocDoDanh = tonumber(v) or 0.03
+end)
+
+Tabs.Settings:Toggle("Tự Đánh Xa", true, function(v) _G.TuDanhXa = v end)
+Tabs.Settings:Toggle("Dùng Bypass", true, function(v) _G.DungBypass = v end)
+Tabs.Settings:Slider("Tốc Độ Bay", 80, 400, _G.TocDoBay, function(v)
+	_G.TocDoBay = tonumber(v) or 200
+end)
+
+Tabs.Teleport:Button("Travel Sea 1", function() pcall(function() CommF:InvokeServer("TravelMain") end) end)
+Tabs.Teleport:Button("Travel Sea 2", function() pcall(function() CommF:InvokeServer("TravelDressrosa") end) end)
+Tabs.Teleport:Button("Travel Sea 3", function() pcall(function() CommF:InvokeServer("TravelZou") end) end)
 
 Tabs.Stats:Toggle("Auto Add Melee", false, function(v) ExtraConfig.AutoStats.Melee = v end)
 Tabs.Stats:Toggle("Auto Add Defense", false, function(v) ExtraConfig.AutoStats.Defense = v end)
@@ -551,50 +595,35 @@ Tabs.Stats:Toggle("Auto Add Sword", false, function(v) ExtraConfig.AutoStats.Swo
 Tabs.Stats:Toggle("Auto Add Gun", false, function(v) ExtraConfig.AutoStats.Gun = v end)
 Tabs.Stats:Toggle("Auto Add Blox Fruit", false, function(v) ExtraConfig.AutoStats.DemonFruit = v end)
 
-Tabs.Teleport:Button("Travel Sea 1", function()
-	pcall(function() CommF:InvokeServer("TravelMain") end)
+Tabs.Raid:Dropdown("Chọn Chip Đột Kích", {
+	"Flame", "Ice", "Quake", "Light", "Dark", "Spider", "Rumble", "Magma", "Buddha", "Dough"
+}, ExtraConfig.SelectedChip, function(v)
+	ExtraConfig.SelectedChip = typeof(v) == "table" and v[1] or v
 end)
-Tabs.Teleport:Button("Travel Sea 2", function()
-	pcall(function() CommF:InvokeServer("TravelDressrosa") end)
-end)
-Tabs.Teleport:Button("Travel Sea 3", function()
-	pcall(function() CommF:InvokeServer("TravelZou") end)
-end)
+Tabs.Raid:Toggle("Auto Buy Chip", false, function(v) ExtraConfig.AutoBuyChip = v end)
+Tabs.Raid:Toggle("Auto Awaken Fruit", false, function(v) ExtraConfig.AutoAwakenFruit = v end)
 
-Tabs.Settings:Toggle("Tự Đánh Xa (Luôn Bật)", true, function(Value)
-	_G.TuDanhXa = Value
-end)
-Tabs.Settings:Slider("Bán Kính Đánh", 20, 200, _G.BanKinhDanh, function(Value)
-	_G.BanKinhDanh = tonumber(Value) or 60
-end)
-Tabs.Settings:Slider("Tốc Độ Đánh", 0.01, 1, _G.TocDoDanh, function(Value)
-	_G.TocDoDanh = tonumber(Value) or 0.03
-end)
-Tabs.Settings:Slider("Tốc Độ Bay", 80, 400, _G.TocDoBay, function(Value)
-	_G.TocDoBay = tonumber(Value) or 180
-end)
-Tabs.Settings:Dropdown("Loại Vũ Khí", { "Melee", "Sword", "Blox Fruit", "Gun" }, _G.LoaiVuKhi, function(Option)
-	_G.LoaiVuKhi = typeof(Option) == "table" and Option[1] or Option
-end)
-Tabs.Settings:Toggle("Dùng Bypass", true, function(Value)
-	_G.DungBypass = Value
-end)
+Tabs.Event:Toggle("Auto Random Bone", false, function(v) ExtraConfig.AutoRandomBone = v end)
+Tabs.Event:Toggle("Khóa Góc Nhìn Trăng Tròn", false, function(v) ExtraConfig.LockMoon = v end)
+Tabs.Race:Toggle("Auto Kích Hoạt Tộc", false, function(v) ExtraConfig.AutoRaceAwaken = v end)
 
 -- ============================================================
--- VÒNG LẶP ĐÁNH + GOM QUÁI 1 CHỖ DƯỚI CHÂN PLAYER (Từ attack.txt)
+-- VÒNG LẶP ĐÁNH XA + GOM QUÁI DƯỚI CHÂN PLAYER
 -- ============================================================
 task.spawn(function()
 	while task.wait(_G.TocDoDanh) do
-		if not _G.TuDanhXa and not _G.TuDongCayCap and not _G.TuDongDanhBoss and not ExtraConfig.AutoNearMob then continue end
+		if not _G.TuDanhXa and not _G.TuDongCayCap and not _G.TuDongDanhBoss and not ExtraConfig.AutoNearMob then
+			continue
+		end
 
 		local char = LP.Character
-		if not char then continue end
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		if not hum or hum.Health <= 0 then continue end
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not char or not hum or not hrp or hum.Health <= 0 then continue end
 
 		local w = getWeapon()
 		if w then equipWeapon(w) end
-		AutoHaki()
+		autoHaki()
 
 		local targetName = nil
 		if _G.TuDongDanhBoss then
@@ -604,93 +633,45 @@ task.spawn(function()
 		end
 
 		local list, head = scanTargets(_G.BanKinhDanh, targetName)
-
 		if #list == 0 and not _G.TuDongCayCap and not _G.TuDongDanhBoss then
 			list, head = scanTargets(_G.BanKinhDanh, nil)
 		end
 
 		if #list == 0 then continue end
 
-		if _G.GomQuai then
-			local hrp = char:FindFirstChild("HumanoidRootPart")
-			if hrp then
-				local gatherPos = CFrame.new(
-					hrp.Position.X,
-					hrp.Position.Y - _G.KhoangCachDuoiChan,
-					hrp.Position.Z
-				)
-				local allEnemies = Workspace:FindFirstChild("Enemies")
-				if allEnemies then
-					for _, mob in ipairs(allEnemies:GetChildren()) do
-						local mhrp = mob:FindFirstChild("HumanoidRootPart")
-						local mhum = mob:FindFirstChild("Humanoid")
-						if mhrp and mhum and mhum.Health > 0 then
-							local isTarget = false
-							if _G.TuDongCayCap and Mon and string.find(mob.Name, Mon) then
-								isTarget = true
-							elseif _G.TuDongDanhBoss and string.find(mob.Name, _G.ChonBoss) then
-								isTarget = true
-							elseif not _G.TuDongCayCap and not _G.TuDongDanhBoss then
-								isTarget = true
-							end
-
-							if isTarget then
-								pcall(function()
-									mhrp.CFrame = gatherPos
-									mhrp.AssemblyLinearVelocity = Vector3.zero
-									mhrp.AssemblyAngularVelocity = Vector3.zero
-									mhrp.Size = Vector3.new(60, 60, 60)
-									mhrp.CanCollide = false
-									mhum.WalkSpeed = 0
-									mhum.JumpPower = 0
-									local anim = mhum:FindFirstChild("Animator")
-									if anim then anim:Destroy() end
-								end)
-							end
-						end
-					end
-					pcall(function() sethiddenproperty(LP, "SimulationRadius", math.huge) end)
-				end
-			end
-		end
-
+		gatherMobsUnderFeet(hrp, targetName, _G.KhoangCachDuoiChan)
 		fireAttack()
 		fireHit(head, list)
 	end
 end)
 
 -- ============================================================
--- VÒNG LẶP CÀY CẤP / BOSS (Fix Quest Lock + Không Leo Độ Cao Dần)
+-- VÒNG LẶP BAY + LƠ LỬNG ỔN ĐỊNH + NHẬN NHIỆM VỤ
 -- ============================================================
 task.spawn(function()
 	while true do
 		local dt = RunService.Heartbeat:Wait()
-		if not (_G.TuDongCayCap or _G.TuDongDanhBoss or ExtraConfig.AutoNearMob) then
+		local active = _G.TuDongCayCap or _G.TuDongDanhBoss or ExtraConfig.AutoNearMob
+		local char = LP.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+		if not active then
 			_anchorY = nil
-			local char = LP.Character
-			if char then
-				local hrp = char:FindFirstChild("HumanoidRootPart")
-				if hrp and hrp:FindFirstChild("BodyClip") then
-					hrp.BodyClip:Destroy()
-				end
-			end
+			_anchorKey = nil
+			clearMovementState(char, hrp)
 			continue
 		end
 
-		local char = LP.Character
-		if not char then continue end
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		local hrp = char:FindFirstChild("HumanoidRootPart")
-		if not hum or not hrp or hum.Health <= 0 then continue end
+		if not char or not hrp or not hum or hum.Health <= 0 then continue end
 
 		pcall(function()
 			if _G.TuDongDanhBoss then
 				local bossName = _G.ChonBoss
 				local targetBoss = nil
-
 				local enemies = Workspace:FindFirstChild("Enemies")
 				if enemies then
-					for _, v in pairs(enemies:GetChildren()) do
+					for _, v in ipairs(enemies:GetChildren()) do
 						if v.Name == bossName and v:FindFirstChild("Humanoid") and v:FindFirstChild("HumanoidRootPart") and v.Humanoid.Health > 0 then
 							targetBoss = v
 							break
@@ -700,16 +681,16 @@ task.spawn(function()
 
 				if targetBoss then
 					local bPos = targetBoss.HumanoidRootPart.Position
-					if _anchorTargetName ~= bossName or not _anchorY then
-						_anchorTargetName = bossName
+					if _anchorKey ~= ("Boss_" .. bossName) or not _anchorY then
+						_anchorKey = "Boss_" .. bossName
 						_anchorY = bPos.Y + _G.DoCaoLoLung
 					end
-					BKP(CFrame.new(bPos.X, _anchorY, bPos.Z), dt)
+					flyAndHover(CFrame.new(bPos.X, _anchorY, bPos.Z), _G.TocDoBay, dt)
 				else
 					_anchorY = nil
 					local spawnCF = BossData[bossName]
 					if spawnCF then
-						BKP(CFrame.new(spawnCF.X, spawnCF.Y + _G.DoCaoLoLung, spawnCF.Z), dt)
+						flyAndHover(CFrame.new(spawnCF.X, spawnCF.Y + _G.DoCaoLoLung, spawnCF.Z), _G.TocDoBay, dt)
 					end
 				end
 				return
@@ -739,14 +720,11 @@ task.spawn(function()
 					end
 				end
 
-				local enemies = Workspace:FindFirstChild("Enemies")
 				local targetMob = nil
+				local enemies = Workspace:FindFirstChild("Enemies")
 				if enemies then
 					for _, v in ipairs(enemies:GetChildren()) do
-						if v.Name == Mon
-						and v:FindFirstChild("Humanoid")
-						and v:FindFirstChild("HumanoidRootPart")
-						and v.Humanoid.Health > 0 then
+						if v.Name == Mon and v:FindFirstChild("Humanoid") and v:FindFirstChild("HumanoidRootPart") and v.Humanoid.Health > 0 then
 							targetMob = v
 							break
 						end
@@ -755,11 +733,11 @@ task.spawn(function()
 
 				if targetMob then
 					local mPos = targetMob.HumanoidRootPart.Position
-					if _anchorTargetName ~= Mon or not _anchorY then
-						_anchorTargetName = Mon
+					if _anchorKey ~= ("Mob_" .. Mon) or not _anchorY then
+						_anchorKey = "Mob_" .. Mon
 						_anchorY = mPos.Y + _G.DoCaoLoLung
 					end
-					BKP(CFrame.new(mPos.X, _anchorY, mPos.Z), dt)
+					flyAndHover(CFrame.new(mPos.X, _anchorY, mPos.Z), _G.TocDoBay, dt)
 				else
 					_anchorY = nil
 				end
@@ -779,11 +757,11 @@ task.spawn(function()
 				end
 				if nearestMob then
 					local nPos = nearestMob.HumanoidRootPart.Position
-					if _anchorTargetName ~= nearestMob.Name or not _anchorY then
-						_anchorTargetName = nearestMob.Name
+					if _anchorKey ~= ("Near_" .. nearestMob.Name) or not _anchorY then
+						_anchorKey = "Near_" .. nearestMob.Name
 						_anchorY = nPos.Y + _G.DoCaoLoLung
 					end
-					BKP(CFrame.new(nPos.X, _anchorY, nPos.Z), dt)
+					flyAndHover(CFrame.new(nPos.X, _anchorY, nPos.Z), _G.TocDoBay, dt)
 				else
 					_anchorY = nil
 				end
@@ -793,7 +771,7 @@ task.spawn(function()
 end)
 
 -- ============================================================
--- VÒNG LẶP CHỈ SỐ / TỘC / TRĂNG
+-- VÒNG LẶP PHỤ (CHỈ SỐ / ĐỘT KÍCH / TỘC / TRĂNG)
 -- ============================================================
 task.spawn(function()
 	while task.wait(0.4) do
@@ -830,4 +808,4 @@ task.spawn(function()
 	end
 end)
 
-print("[HDANH HUB] Loaded with NovaUILibrary + Full attack.txt Engine.")
+print("[HDANH HUB] Full Code Loaded.")

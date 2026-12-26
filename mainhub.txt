@@ -1,15 +1,14 @@
--- HDanh Hub - Blox Fruit (Complete Version - NovaUILibrary.lua)
+-- HDanh Hub - Blox Fruit (Complete Version - NovaUILibrary + Attack.txt Engine)
 repeat task.wait() until game:IsLoaded()
 
-local Players = game:GetService("Players")
+local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
-local RunService = game:GetService("RunService")
-local Lighting = game:GetService("Lighting")
-local VirtualInputManager = game:GetService("VirtualInputManager")
-local VirtualUser = game:GetService("VirtualUser")
+local Workspace         = game:GetService("Workspace")
+local RunService        = game:GetService("RunService")
+local Lighting          = game:GetService("Lighting")
+local VirtualUser       = game:GetService("VirtualUser")
 
-local LocalPlayer = Players.LocalPlayer
+local LP = Players.LocalPlayer
 
 -- Tải script hỗ trợ từ cấu trúc gốc
 pcall(function()
@@ -42,71 +41,92 @@ local function isExecutorAllowed()
 end
 
 if not isExecutorAllowed() then
-	LocalPlayer:Kick("Executor khong duoc ho tro boi HDanh Hub.")
+	LP:Kick("Executor khong duoc ho tro boi HDanh Hub.")
 	return
 end
 
 -- Chống AFK
-LocalPlayer.Idled:Connect(function()
+LP.Idled:Connect(function()
 	pcall(function()
-		VirtualUser:CaptureController()
-		VirtualUser:ClickButton2(Vector2.new())
+		VirtualUser:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+		task.wait(1)
+		VirtualUser:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
 	end)
 end)
 
--- Bảng cấu hình đầy đủ
+-- Remote & Bypass từ attack.txt
+local Net       = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
+local RE_Attack = Net:WaitForChild("RE/RegisterAttack")
+local RE_Hit    = Net:WaitForChild("RE/RegisterHit")
+local CommF     = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommF_")
+
+local signedRemote, signedId
+for _, container in ipairs({
+	ReplicatedStorage:FindFirstChild("Util"),
+	ReplicatedStorage:FindFirstChild("Common"),
+	ReplicatedStorage:FindFirstChild("Remotes"),
+	ReplicatedStorage:FindFirstChild("Assets"),
+	ReplicatedStorage:FindFirstChild("FX"),
+}) do
+	if container then
+		for _, obj in ipairs(container:GetChildren()) do
+			if obj:IsA("RemoteEvent") and obj:GetAttribute("Id") then
+				signedRemote, signedId = obj, obj:GetAttribute("Id")
+			end
+		end
+		container.ChildAdded:Connect(function(o)
+			if o:IsA("RemoteEvent") and o:GetAttribute("Id") then
+				signedRemote, signedId = o, o:GetAttribute("Id")
+			end
+		end)
+	end
+end
+
+-- Cấu hình chung
 local Config = {
-	Weapon = "Melee",
-	SelectedBoss = "Rip Indra",
-	SelectedMaterial = "Scrap Metal",
-	SelectedChip = "Flame",
-	SelectedIsland = "Starter Island / Jungle",
-	FlySpeed = 150,
-	FarmHeight = 14,
-	BringRadius = 240,
+	TuDanhXa       = true,
+	TuDongCayCap   = false,
+	TuDongDanhBoss = false,
+	GomQuai        = true,
+	DungBypass     = true,
 
-	-- Farm & Combat
-	AutoFarmLevel = false,
-	AutoNearMob = false,
-	AutoBringMob = false,
-	FastAttack = false,
-	OneHitVisual = false,
-	AutoBoss = false,
-	AutoMaterial = false,
-	AutoBone = false,
-	AutoRandomBone = false,
-	AutoCake = false,
-	AutoEcto = false,
-	AutoChest = false,
-	AutoBerry = false,
+	ChonBoss       = "The Gorilla King",
+	LoaiVuKhi      = "Melee",
+	BanKinhDanh    = 80,
+	TocDoDanh      = 0.03,
+	DoCaoLoLung    = 28,
+	TocDoBay       = 220,
 
-	-- Sea & Islands
-	AutoKitsuneIsland = false,
-	AutoSeaEvent = false,
-	AutoMirage = false,
-	AutoPrehistoric = false,
-	LockMoon = false,
-	AutoRaceAwaken = false,
+	-- Các tính năng mở rộng
+	AutoNearMob      = false,
+	AutoBone         = false,
+	AutoRandomBone   = false,
+	AutoCake         = false,
+	AutoEcto         = false,
+	AutoChest        = false,
+	AutoKitsune      = false,
+	AutoSeaEvent     = false,
+	AutoMirage       = false,
+	AutoPrehistoric  = false,
+	LockMoon         = false,
+	AutoRaceAwaken   = false,
 
-	-- Items & Upgrades
-	AutoSaber = false,
-	AutoPoleV1 = false,
-	AutoSharkSaw = false,
-	AutoRengoku = false,
-	AutoYama = false,
-	AutoTushita = false,
-	AutoSkullGuitar = false,
-	AutoBuddySword = false,
-	AutoObservationV2 = false,
-	AutoRainbowHaki = false,
+	AutoSaber        = false,
+	AutoPoleV1       = false,
+	AutoSharkSaw     = false,
+	AutoRengoku      = false,
+	AutoYama         = false,
+	AutoTushita      = false,
+	AutoSkullGuitar  = false,
+	AutoBuddySword   = false,
+	AutoObsV2        = false,
+	AutoRainbowHaki  = false,
 
-	-- Raid
-	AutoBuyChip = false,
-	AutoStartRaid = false,
-	AutoKillAuraRaid = false,
-	AutoAwakenFruit = false,
+	SelectedChip     = "Flame",
+	AutoBuyChip      = false,
+	AutoStartRaid    = false,
+	AutoAwakenFruit  = false,
 
-	-- Stats
 	AutoStats = {
 		Melee = false,
 		Defense = false,
@@ -116,7 +136,33 @@ local Config = {
 	}
 }
 
--- Adapter UI cho NovaUILibrary.lua
+-- Biến trạng thái nhiệm vụ & quái
+local _lastQuestTime = 0
+local Mon, NameMon, NameQuest, QuestLv
+
+-- Dữ liệu Boss
+local BossData = {
+	["The Gorilla King"] = CFrame.new(-1088.75, 8.13, -488.55),
+	["Bobby"]            = CFrame.new(-1087.37, 46.94, 4040.14),
+	["The Saw"]          = CFrame.new(-784.89, 72.42, 1603.58),
+	["Yeti"]             = CFrame.new(1218.79, 138.01, -1488.02),
+	["Mob Leader"]       = CFrame.new(-2844.73, 7.41, 5356.67),
+	["Vice Admiral"]     = CFrame.new(-5006.54, 88.03, 4353.16),
+	["Warden"]           = CFrame.new(5278.04, 2.15, 944.10),
+	["Chief Warden"]     = CFrame.new(5206.92, 0.99, 814.97),
+	["Swan"]             = CFrame.new(5325.09, 7.03, 719.57),
+	["Magma Admiral"]    = CFrame.new(-5765.89, 82.92, 8718.30),
+	["Fishman Lord"]     = CFrame.new(61260.15, 30.95, 1193.43),
+	["Wysper"]           = CFrame.new(-7866.13, 5576.43, -546.74),
+	["Thunder God"]      = CFrame.new(-7994.98, 5761.02, -2088.64),
+	["Cyborg"]           = CFrame.new(6094.02, 73.77, 3825.73),
+	["Ice Admiral"]      = CFrame.new(1266.08, 26.17, -1399.57),
+	["Greybeard"]        = CFrame.new(-5081.34, 85.22, 4257.35)
+}
+
+-- ============================================================
+-- ADAPTER UI CHO NOVAUILIBRARY.LUA
+-- ============================================================
 local NovaUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/minhtramday/Blox-fruit/refs/heads/main/NovaUILibrary.lua"))()
 
 local function callFirstMethod(obj, methodNames, ...)
@@ -136,7 +182,7 @@ local function createWindow(lib)
 		local win = callFirstMethod(lib, { "CreateWindow", "Window", "MakeWindow", "New" }, {
 			Title = "HDanh Hub - Blox Fruit",
 			Name = "HDanh Hub - Blox Fruit",
-			SubTitle = "Full Functional Build",
+			SubTitle = "Blox Fruits",
 			Theme = "Pink"
 		})
 		if win then return win end
@@ -154,7 +200,7 @@ local function wrapTab(rawTab)
 	local tab = {}
 	function tab:Toggle(title, defaultVal, callback)
 		local ctrl = callFirstMethod(rawTab, { "AddToggle", "Toggle", "CreateToggle" }, {
-			Title = title, Name = title, Default = defaultVal, Callback = callback
+			Title = title, Name = title, Default = defaultVal, CurrentValue = defaultVal, Callback = callback
 		})
 		if not ctrl then
 			callFirstMethod(rawTab, { "AddToggle", "Toggle", "CreateToggle" }, title, defaultVal, callback)
@@ -174,7 +220,7 @@ local function wrapTab(rawTab)
 
 	function tab:Dropdown(title, options, defaultVal, callback)
 		local ctrl = callFirstMethod(rawTab, { "AddDropdown", "Dropdown", "CreateDropdown" }, {
-			Title = title, Name = title, Values = options, Options = options, Default = defaultVal, Callback = callback
+			Title = title, Name = title, Values = options, Options = options, Default = defaultVal, CurrentOption = { defaultVal }, Callback = callback
 		})
 		if not ctrl then
 			callFirstMethod(rawTab, { "AddDropdown", "Dropdown", "CreateDropdown" }, title, options, callback)
@@ -184,7 +230,7 @@ local function wrapTab(rawTab)
 
 	function tab:Slider(title, minVal, maxVal, defaultVal, callback)
 		local ctrl = callFirstMethod(rawTab, { "AddSlider", "Slider", "CreateSlider" }, {
-			Title = title, Name = title, Min = minVal, Max = maxVal, Default = defaultVal, Callback = callback
+			Title = title, Name = title, Min = minVal, Max = maxVal, Default = defaultVal, CurrentValue = defaultVal, Callback = callback
 		})
 		if not ctrl then
 			callFirstMethod(rawTab, { "AddSlider", "Slider", "CreateSlider" }, title, minVal, maxVal, defaultVal, callback)
@@ -209,490 +255,572 @@ end
 local Tabs = {
 	Info = makeTab("Thông Tin"),
 	Farm = makeTab("Cày Cấp"),
+	Boss = makeTab("Đánh Boss"),
 	Event = makeTab("Sự Kiện"),
 	Items = makeTab("Lấy & Nâng Cấp Vật Phẩm"),
 	Raid = makeTab("Đột Kích"),
 	Stats = makeTab("Chỉ Số"),
 	Teleport = makeTab("Dịch Chuyển"),
 	Race = makeTab("Nâng Cấp Chủng Tộc"),
-	Settings = makeTab("Cài Đặt"),
-	Misc = makeTab("Khác")
+	Settings = makeTab("Cài Đặt")
 }
 
--- Hệ thống giữ lơ lửng (Hover) + NoClip + Bay mượt
-local HOVER_BV_NAME = "HDanhHoverBodyVelocity"
-local HOVER_BG_NAME = "HDanhHoverBodyGyro"
-local activeHover = false
-
-local function getChar()
-	local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-	local hrp = char:FindFirstChild("HumanoidRootPart")
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	return char, hrp, hum
+-- ============================================================
+-- HÀM HỖ TRỢ VŨ KHÍ, HAKI & LƠ LỬNG MƯỢT (KHÔNG RỚT / KHÔNG GIẬT)
+-- ============================================================
+local function getWeapon()
+	local char = LP.Character
+	if not char then return nil end
+	local eq = char:FindFirstChildOfClass("Tool")
+	if eq and eq.ToolTip == Config.LoaiVuKhi then
+		return eq
+	end
+	local bp = LP:FindFirstChild("Backpack")
+	if bp then
+		for _, t in ipairs(bp:GetChildren()) do
+			if t:IsA("Tool") and t.ToolTip == Config.LoaiVuKhi then
+				return t
+			end
+		end
+	end
+	return nil
 end
 
-local function ensureHoverMovers(hrp)
-	local bv = hrp:FindFirstChild(HOVER_BV_NAME)
+local function equipWeapon(t)
+	local char = LP.Character
+	if not char or not t then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum and t.Parent ~= char then
+		pcall(function() hum:EquipTool(t) end)
+	end
+end
+
+local function autoHaki()
+	local char = LP.Character
+	if char and not char:FindFirstChild("HasBuso") then
+		pcall(function() CommF:InvokeServer("Buso") end)
+	end
+end
+
+local function ensureHover(hrp)
+	if not hrp then return nil end
+	local bv = hrp:FindFirstChild("HDanhBodyClip")
 	if not bv then
 		bv = Instance.new("BodyVelocity")
-		bv.Name = HOVER_BV_NAME
-		bv.MaxForce = Vector3.new(1e7, 1e7, 1e7)
-		bv.P = 2000
+		bv.Name = "HDanhBodyClip"
+		bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+		bv.P = 1500
 		bv.Velocity = Vector3.zero
 		bv.Parent = hrp
 	end
-
-	local bg = hrp:FindFirstChild(HOVER_BG_NAME)
-	if not bg then
-		bg = Instance.new("BodyGyro")
-		bg.Name = HOVER_BG_NAME
-		bg.MaxTorque = Vector3.new(1e7, 1e7, 1e7)
-		bg.P = 3000
-		bg.D = 100
-		bg.CFrame = hrp.CFrame
-		bg.Parent = hrp
-	end
-	return bv, bg
+	return bv
 end
 
-local function clearHoverMovers(hrp)
+local function clearHover(hrp)
 	if not hrp then return end
-	local bv = hrp:FindFirstChild(HOVER_BV_NAME)
+	local bv = hrp:FindFirstChild("HDanhBodyClip")
 	if bv then bv:Destroy() end
-	local bg = hrp:FindFirstChild(HOVER_BG_NAME)
-	if bg then bg:Destroy() end
 end
 
-local function setHover(state)
-	activeHover = state
-	local char, hrp, hum = getChar()
-	if not char or not hrp then return end
-
-	if state then
-		if hum and hum.Sit then
-			hum.Sit = false
+local function setNoClip(char, enabled)
+	if not char then return end
+	for _, v in ipairs(char:GetDescendants()) do
+		if v:IsA("BasePart") then
+			v.CanCollide = not enabled
 		end
-		ensureHoverMovers(hrp)
-		hrp.AssemblyLinearVelocity = Vector3.zero
-		hrp.AssemblyAngularVelocity = Vector3.zero
-		for _, part in ipairs(char:GetDescendants()) do
-			if part:IsA("BasePart") then
-				part.CanCollide = false
-			end
-		end
-	else
-		clearHoverMovers(hrp)
 	end
 end
 
-RunService.Heartbeat:Connect(function()
-	if not activeHover then return end
-	local char, hrp = getChar()
-	if not char or not hrp then return end
-	local bv, bg = ensureHoverMovers(hrp)
-	bv.Velocity = Vector3.zero
-	bg.CFrame = hrp.CFrame
-	hrp.AssemblyLinearVelocity = Vector3.zero
-	for _, part in ipairs(char:GetDescendants()) do
-		if part:IsA("BasePart") then
-			part.CanCollide = false
-		end
-	end
-end)
+-- Di chuyển mượt theo từng bước không gây giật
+local function moveSmoothTo(targetCF)
+	local char = LP.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp or hum.Health <= 0 then return end
 
-local function flyStep(targetCFrame, speed)
-	local char, hrp, hum = getChar()
-	if not char or not hrp or typeof(targetCFrame) ~= "CFrame" then return end
+	if hum.Sit then hum.Sit = false end
+	setNoClip(char, true)
+	local bv = ensureHover(hrp)
 
-	if hum and hum.Sit then
-		hum.Sit = false
-	end
-	setHover(true)
-
-	local bv, bg = ensureHoverMovers(hrp)
-	local delta = targetCFrame.Position - hrp.Position
+	local delta = targetCF.Position - hrp.Position
 	local dist = delta.Magnitude
 
-	if dist <= 4 then
-		bv.Velocity = Vector3.zero
-		bg.CFrame = CFrame.lookAt(targetCFrame.Position, targetCFrame.Position + targetCFrame.LookVector)
-		hrp.CFrame = CFrame.lookAt(targetCFrame.Position, targetCFrame.Position + targetCFrame.LookVector)
+	-- Đã tới gần đích: giữ nguyên vị trí tĩnh, không ép CFrame lặp lại mỗi frame
+	if dist <= 6 then
+		if bv then bv.Velocity = Vector3.zero end
+		hrp.AssemblyLinearVelocity = Vector3.zero
 		return
 	end
 
-	local moveSpeed = math.max(speed or Config.FlySpeed, 30)
 	local dt = RunService.Heartbeat:Wait()
-	local stepDist = math.min(dist, moveSpeed * dt)
+	local speed = math.max(Config.TocDoBay, 60)
+	local step = math.min(dist, speed * dt)
 	local dir = delta.Unit
-	local nextPos = hrp.Position + dir * stepDist
-	local lookCF = CFrame.lookAt(nextPos, targetCFrame.Position)
 
-	bv.Velocity = dir * moveSpeed
-	bg.CFrame = lookCF
-	hrp.CFrame = lookCF
+	if bv then bv.Velocity = dir * speed end
+	hrp.CFrame = CFrame.new(hrp.Position + dir * step)
 end
 
-local function flyTo(targetCFrame, maxSeconds)
-	local deadline = os.clock() + (maxSeconds or 15)
-	while os.clock() < deadline do
-		local _, hrp = getChar()
-		if not hrp then break end
-		if (hrp.Position - targetCFrame.Position).Magnitude <= 5 then
-			setHover(true)
-			return true
+-- ============================================================
+-- CHECK LEVEL (Từ attack.txt)
+-- ============================================================
+function CheckLevel()
+	local lvl = LP.Data.Level.Value
+	local place = game.PlaceId
+	if place == 2753915549 or place == 85211729168715 then
+		if lvl <= 9 then
+			Mon="Bandit"; NameMon="Bandit"; NameQuest="BanditQuest1"; QuestLv=1
+		elseif lvl <= 14 then
+			Mon="Monkey"; NameMon="Monkey"; NameQuest="JungleQuest"; QuestLv=1
+		elseif lvl <= 29 then
+			Mon="Gorilla"; NameMon="Gorilla"; NameQuest="JungleQuest"; QuestLv=2
+		elseif lvl <= 39 then
+			Mon="Pirate"; NameMon="Pirate"; NameQuest="BuggyQuest1"; QuestLv=1
+		elseif lvl <= 59 then
+			Mon="Brute"; NameMon="Brute"; NameQuest="BuggyQuest1"; QuestLv=2
+		elseif lvl <= 74 then
+			Mon="Desert Bandit"; NameMon="Desert Bandit"; NameQuest="DesertQuest"; QuestLv=1
+		elseif lvl <= 89 then
+			Mon="Desert Officer"; NameMon="Desert Officer"; NameQuest="DesertQuest"; QuestLv=2
+		elseif lvl <= 99 then
+			Mon="Snow Bandit"; NameMon="Snow Bandit"; NameQuest="SnowQuest"; QuestLv=1
+		elseif lvl <= 119 then
+			Mon="Snowman"; NameMon="Snowman"; NameQuest="SnowQuest"; QuestLv=2
+		elseif lvl <= 149 then
+			Mon="Chief Petty Officer"; NameMon="Chief Petty Officer"; NameQuest="MarineQuest2"; QuestLv=1
+		elseif lvl <= 174 then
+			Mon="Sky Bandit"; NameMon="Sky Bandit"; NameQuest="SkyQuest"; QuestLv=1
+		elseif lvl <= 189 then
+			Mon="Dark Master"; NameMon="Dark Master"; NameQuest="SkyQuest"; QuestLv=2
+		elseif lvl <= 209 then
+			Mon="Prisoner"; NameMon="Prisoner"; NameQuest="PrisonerQuest"; QuestLv=1
+		elseif lvl <= 249 then
+			Mon="Dangerous Prisoner"; NameMon="Dangerous Prisoner"; NameQuest="PrisonerQuest"; QuestLv=2
+		elseif lvl <= 274 then
+			Mon="Toga Warrior"; NameMon="Toga Warrior"; NameQuest="ColosseumQuest"; QuestLv=1
+		elseif lvl <= 299 then
+			Mon="Gladiator"; NameMon="Gladiator"; NameQuest="ColosseumQuest"; QuestLv=2
+		elseif lvl <= 324 then
+			Mon="Military Soldier"; NameMon="Military Soldier"; NameQuest="MagmaQuest"; QuestLv=1
+		elseif lvl <= 374 then
+			Mon="Military Spy"; NameMon="Military Spy"; NameQuest="MagmaQuest"; QuestLv=2
+		elseif lvl <= 399 then
+			Mon="Fishman Warrior"; NameMon="Fishman Warrior"; NameQuest="FishmanQuest"; QuestLv=1
+		elseif lvl <= 449 then
+			Mon="Fishman Commando"; NameMon="Fishman Commando"; NameQuest="FishmanQuest"; QuestLv=2
+		elseif lvl <= 474 then
+			Mon="God's Guard"; NameMon="God's Guard"; NameQuest="SkyExp1Quest"; QuestLv=1
+		elseif lvl <= 524 then
+			Mon="Shanda"; NameMon="Shanda"; NameQuest="SkyExp1Quest"; QuestLv=2
+		elseif lvl <= 549 then
+			Mon="Royal Squad"; NameMon="Royal Squad"; NameQuest="SkyExp2Quest"; QuestLv=1
+		elseif lvl <= 624 then
+			Mon="Royal Soldier"; NameMon="Royal Soldier"; NameQuest="SkyExp2Quest"; QuestLv=2
+		elseif lvl <= 649 then
+			Mon="Galley Pirate"; NameMon="Galley Pirate"; NameQuest="FountainQuest"; QuestLv=1
+		else
+			Mon="Galley Captain"; NameMon="Galley Captain"; NameQuest="FountainQuest"; QuestLv=2
 		end
-		flyStep(targetCFrame, Config.FlySpeed)
-	end
-	return false
-end
-
-local function equipWeapon(weaponType)
-	local char = LocalPlayer.Character
-	local backpack = LocalPlayer:FindFirstChild("Backpack")
-	if not char or not backpack then return end
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if not hum then return end
-
-	local current = char:FindFirstChildOfClass("Tool")
-	if current and current.ToolTip == weaponType then
-		return
-	end
-
-	for _, tool in ipairs(backpack:GetChildren()) do
-		if tool:IsA("Tool") and tool.ToolTip == weaponType then
-			hum:EquipTool(tool)
-			break
+	elseif place == 4442272183 or place == 79091703265657 then
+		if lvl <= 724 then
+			Mon="Raider"; NameMon="Raider"; NameQuest="Area1Quest"; QuestLv=1
+		elseif lvl <= 774 then
+			Mon="Mercenary"; NameMon="Mercenary"; NameQuest="Area1Quest"; QuestLv=2
+		elseif lvl <= 799 then
+			Mon="Swan Pirate"; NameMon="Swan Pirate"; NameQuest="Area2Quest"; QuestLv=1
+		else
+			Mon="Factory Staff"; NameMon="Factory Staff"; NameQuest="Area2Quest"; QuestLv=2
 		end
-	end
-end
-
-local function clickAttack()
-	local cam = Workspace.CurrentCamera
-	if not cam then return end
-	local cx, cy = cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5
-	pcall(function()
-		VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
-		task.wait(0.02)
-		VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
-	end)
-end
-
--- Bảng dữ liệu cấp độ & nhiệm vụ (Sea 1 -> Sea 3)
-local QUEST_TABLE = {
-	{ MinLv = 1, MaxLv = 9, Mob = "Bandit", Quest = "BanditQuest1", Index = 1, QuestCF = CFrame.new(1059.37, 15.44, 1550.42), MobCF = CFrame.new(1145, 16, 1632) },
-	{ MinLv = 10, MaxLv = 14, Mob = "Monkey", Quest = "JungleQuest", Index = 1, QuestCF = CFrame.new(-1598.08, 35.55, 153.37), MobCF = CFrame.new(-1488, 48, 23) },
-	{ MinLv = 15, MaxLv = 29, Mob = "Gorilla", Quest = "JungleQuest", Index = 2, QuestCF = CFrame.new(-1598.08, 35.55, 153.37), MobCF = CFrame.new(-1129, 40, -451) },
-	{ MinLv = 30, MaxLv = 39, Mob = "Pirate", Quest = "BuggyQuest1", Index = 1, QuestCF = CFrame.new(-1141.07, 4.10, 3827.62), MobCF = CFrame.new(-1219, 4, 3918) },
-	{ MinLv = 40, MaxLv = 59, Mob = "Brute", Quest = "BuggyQuest1", Index = 2, QuestCF = CFrame.new(-1141.07, 4.10, 3827.62), MobCF = CFrame.new(-1145, 14, 4292) },
-	{ MinLv = 60, MaxLv = 74, Mob = "Desert Bandit", Quest = "DesertQuest", Index = 1, QuestCF = CFrame.new(894.48, 5.14, 4392.43), MobCF = CFrame.new(932, 6, 4484) },
-	{ MinLv = 75, MaxLv = 89, Mob = "Desert Officer", Quest = "DesertQuest", Index = 2, QuestCF = CFrame.new(894.48, 5.14, 4392.43), MobCF = CFrame.new(1572, 10, 4373) },
-	{ MinLv = 90, MaxLv = 99, Mob = "Snow Bandit", Quest = "SnowQuest", Index = 1, QuestCF = CFrame.new(1389.74, 88.15, -1298.90), MobCF = CFrame.new(1352, 87, -1321) },
-	{ MinLv = 100, MaxLv = 119, Mob = "Snowman", Quest = "SnowQuest", Index = 2, QuestCF = CFrame.new(1389.74, 88.15, -1298.90), MobCF = CFrame.new(1312, 105, -1449) },
-	{ MinLv = 120, MaxLv = 149, Mob = "Chief Petty Officer", Quest = "MarineQuest2", Index = 1, QuestCF = CFrame.new(-5039.58, 27.35, 4324.68), MobCF = CFrame.new(-4881, 22, 4273) },
-	{ MinLv = 150, MaxLv = 174, Mob = "Sky Bandit", Quest = "SkyQuest", Index = 1, QuestCF = CFrame.new(-4839.85, 716.36, -2619.44), MobCF = CFrame.new(-4970, 295, -2890) },
-	{ MinLv = 175, MaxLv = 189, Mob = "Dark Master", Quest = "SkyQuest", Index = 2, QuestCF = CFrame.new(-4839.85, 716.36, -2619.44), MobCF = CFrame.new(-5259, 391, -2229) },
-	{ MinLv = 700, MaxLv = 724, Mob = "Raider", Quest = "Area1Quest", Index = 1, QuestCF = CFrame.new(-427.72, 72.99, 1835.42), MobCF = CFrame.new(-746, 39, 2390) },
-	{ MinLv = 1500, MaxLv = 1524, Mob = "Pirate Millionaire", Quest = "TikiQuest1", Index = 1, QuestCF = CFrame.new(-16547, 55, 1051), MobCF = CFrame.new(-16371, 55, 989) },
-	{ MinLv = 1525, MaxLv = 9999, Mob = "Pistol Billionaire", Quest = "TikiQuest1", Index = 2, QuestCF = CFrame.new(-16547, 55, 1051), MobCF = CFrame.new(-16947, 79, 845) }
-}
-
-local function getQuestForLevel()
-	local lv = 1
-	local d = LocalPlayer:FindFirstChild("Data")
-	if d and d:FindFirstChild("Level") then
-		lv = d.Level.Value
-	end
-	for _, entry in ipairs(QUEST_TABLE) do
-		if lv >= entry.MinLv and lv <= entry.MaxLv then
-			return entry
-		end
-	end
-	return QUEST_TABLE[#QUEST_TABLE]
-end
-
-local function findEnemy(nameFilter)
-	local enemies = Workspace:FindFirstChild("Enemies")
-	if not enemies then return nil end
-	local _, hrp = getChar()
-	local chosenMob, chosenHrp, chosenHum
-	local minDist = math.huge
-
-	for _, mob in ipairs(enemies:GetChildren()) do
-		local hum = mob:FindFirstChildOfClass("Humanoid")
-		local mHrp = mob:FindFirstChild("HumanoidRootPart")
-		if (not nameFilter or mob.Name == nameFilter) and hum and hum.Health > 0 and mHrp then
-			local dist = hrp and (hrp.Position - mHrp.Position).Magnitude or 0
-			if dist < minDist then
-				minDist = dist
-				chosenMob, chosenHrp, chosenHum = mob, mHrp, hum
-			end
-		end
-	end
-	return chosenMob, chosenHrp, chosenHum
-end
-
-local function bringMobs(anchorHrp)
-	if not Config.AutoBringMob or not anchorHrp then return end
-	local enemies = Workspace:FindFirstChild("Enemies")
-	if not enemies then return end
-
-	for _, mob in ipairs(enemies:GetChildren()) do
-		local hum = mob:FindFirstChildOfClass("Humanoid")
-		local mHrp = mob:FindFirstChild("HumanoidRootPart")
-		if hum and hum.Health > 0 and mHrp and mHrp ~= anchorHrp then
-			if (mHrp.Position - anchorHrp.Position).Magnitude <= Config.BringRadius then
-				mHrp.CFrame = anchorHrp.CFrame * CFrame.new(0, 0, -3)
-				mHrp.CanCollide = false
-			end
+	else
+		if lvl <= 1524 then
+			Mon="Pirate Millionaire"; NameMon="Pirate Millionaire"; NameQuest="PiratePortQuest"; QuestLv=1
+		else
+			Mon="Pistol Billionaire"; NameMon="Pistol Billionaire"; NameQuest="PiratePortQuest"; QuestLv=2
 		end
 	end
 end
 
-local function farmTargetCFrame(targetHrp, extraHeight)
-	if not targetHrp then return end
-	local h = Config.FarmHeight + (extraHeight or 0)
-	local hoverCF = CFrame.lookAt(targetHrp.Position + Vector3.new(0, h, 0), targetHrp.Position)
-	flyStep(hoverCF, Config.FlySpeed)
-	if Config.FastAttack then
-		clickAttack()
-	end
-end
+-- ============================================================
+-- QUÉT & BẮN HIT (Từ attack.txt)
+-- ============================================================
+local function scanTargets(radius, targetName)
+	local char = LP.Character
+	if not char then return {}, nil end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return {}, nil end
+	local origin = hrp.Position
+	local list, firstHead = {}, nil
 
-local function anyActive()
-	return Config.AutoFarmLevel or Config.AutoNearMob or Config.AutoBoss or Config.AutoMaterial
-		or Config.AutoBone or Config.AutoCake or Config.AutoEcto or Config.AutoChest or Config.AutoBerry
-		or Config.AutoKitsuneIsland or Config.AutoSeaEvent or Config.AutoMirage or Config.AutoPrehistoric
-		or Config.AutoSaber or Config.AutoPoleV1 or Config.AutoSharkSaw or Config.AutoRengoku
-		or Config.AutoYama or Config.AutoTushita or Config.AutoSkullGuitar or Config.AutoBuddySword
-		or Config.AutoObservationV2 or Config.AutoRainbowHaki or Config.AutoKillAuraRaid
-end
-
--- Khởi tạo UI
-Tabs.Info:Label("HDanh Hub - NovaUILibrary")
-Tabs.Info:Label("Người chơi: " .. LocalPlayer.Name)
-
-Tabs.Settings:Slider("Tốc Độ Bay (Fly Speed)", 50, 320, Config.FlySpeed, function(v) Config.FlySpeed = tonumber(v) or 150 end)
-Tabs.Settings:Slider("Độ Cao Lơ Lửng Trên Quái", 8, 25, Config.FarmHeight, function(v) Config.FarmHeight = tonumber(v) or 14 end)
-Tabs.Settings:Slider("Bán Kính Gom Quái", 50, 400, Config.BringRadius, function(v) Config.BringRadius = tonumber(v) or 240 end)
-
-Tabs.Farm:Dropdown("Chọn Vũ Khí", { "Melee", "Sword", "Blox Fruit", "Gun" }, Config.Weapon, function(v) Config.Weapon = v end)
-Tabs.Farm:Toggle("Auto Farm Level", false, function(s) Config.AutoFarmLevel = s end)
-Tabs.Farm:Toggle("Auto Near Mob", false, function(s) Config.AutoNearMob = s end)
-Tabs.Farm:Toggle("Bring Mob (Gom Quái)", false, function(s) Config.AutoBringMob = s end)
-Tabs.Farm:Toggle("Fast Attack", false, function(s) Config.FastAttack = s end)
-Tabs.Farm:Dropdown("Chọn Boss", { "Rip Indra", "Cake Prince", "Dough King", "Cursed Captain", "Stone", "Diamond" }, Config.SelectedBoss, function(v) Config.SelectedBoss = v end)
-Tabs.Farm:Toggle("Auto Boss", false, function(s) Config.AutoBoss = s end)
-Tabs.Farm:Dropdown("Chọn Nguyên Liệu", { "Scrap Metal", "Ectoplasm", "Mystic Droplet", "Magma Ore", "Angel Wings" }, Config.SelectedMaterial, function(v) Config.SelectedMaterial = v end)
-Tabs.Farm:Toggle("Auto Material", false, function(s) Config.AutoMaterial = s end)
-Tabs.Farm:Toggle("Auto Bone", false, function(s) Config.AutoBone = s end)
-Tabs.Farm:Toggle("Auto Random Bone", false, function(s) Config.AutoRandomBone = s end)
-Tabs.Farm:Toggle("Auto Cake Prince", false, function(s) Config.AutoCake = s end)
-Tabs.Farm:Toggle("Auto Ectoplasm", false, function(s) Config.AutoEcto = s end)
-Tabs.Farm:Toggle("Auto Chest", false, function(s) Config.AutoChest = s end)
-
-Tabs.Event:Toggle("Auto Đảo Cáo (Kitsune)", false, function(s) Config.AutoKitsuneIsland = s end)
-Tabs.Event:Toggle("Auto Sea Event", false, function(s) Config.AutoSeaEvent = s end)
-Tabs.Event:Toggle("Auto Mirage Island", false, function(s) Config.AutoMirage = s end)
-Tabs.Event:Toggle("Auto Prehistoric Island", false, function(s) Config.AutoPrehistoric = s end)
-Tabs.Event:Toggle("Khóa Góc Nhìn Trăng Tròn", false, function(s) Config.LockMoon = s end)
-Tabs.Race:Toggle("Auto Kích Hoạt Tộc", false, function(s) Config.AutoRaceAwaken = s end)
-
-Tabs.Items:Toggle("Auto Saber", false, function(s) Config.AutoSaber = s end)
-Tabs.Items:Toggle("Auto Pole V1", false, function(s) Config.AutoPoleV1 = s end)
-Tabs.Items:Toggle("Auto Cưa Cá Mập (Shark Saw)", false, function(s) Config.AutoSharkSaw = s end)
-Tabs.Items:Toggle("Auto Rengoku", false, function(s) Config.AutoRengoku = s end)
-Tabs.Items:Toggle("Auto Yama", false, function(s) Config.AutoYama = s end)
-Tabs.Items:Toggle("Auto Tushita", false, function(s) Config.AutoTushita = s end)
-Tabs.Items:Toggle("Auto Skull Guitar", false, function(s) Config.AutoSkullGuitar = s end)
-Tabs.Items:Toggle("Auto Buddy Sword", false, function(s) Config.AutoBuddySword = s end)
-Tabs.Items:Toggle("Auto Observation V2", false, function(s) Config.AutoObservationV2 = s end)
-Tabs.Items:Toggle("Auto Rainbow Haki", false, function(s) Config.AutoRainbowHaki = s end)
-
-Tabs.Raid:Dropdown("Chọn Chip Đột Kích", { "Flame", "Ice", "Quake", "Light", "Dark", "Spider", "Rumble", "Magma", "Buddha", "Dough" }, Config.SelectedChip, function(v) Config.SelectedChip = v end)
-Tabs.Raid:Toggle("Auto Buy Chip", false, function(s) Config.AutoBuyChip = s end)
-Tabs.Raid:Toggle("Auto Start Raid", false, function(s) Config.AutoStartRaid = s end)
-Tabs.Raid:Toggle("Auto Raid Kill Aura", false, function(s) Config.AutoKillAuraRaid = s end)
-Tabs.Raid:Toggle("Auto Awaken Fruit", false, function(s) Config.AutoAwakenFruit = s end)
-
-Tabs.Stats:Toggle("Auto Add Melee", false, function(s) Config.AutoStats.Melee = s end)
-Tabs.Stats:Toggle("Auto Add Defense", false, function(s) Config.AutoStats.Defense = s end)
-Tabs.Stats:Toggle("Auto Add Sword", false, function(s) Config.AutoStats.Sword = s end)
-Tabs.Stats:Toggle("Auto Add Gun", false, function(s) Config.AutoStats.Gun = s end)
-Tabs.Stats:Toggle("Auto Add Blox Fruit", false, function(s) Config.AutoStats.DemonFruit = s end)
-
-Tabs.Teleport:Button("Travel Sea 1", function()
-	pcall(function()
-		local c = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-		if c then c:InvokeServer("TravelMain") end
-	end)
-end)
-Tabs.Teleport:Button("Travel Sea 2", function()
-	pcall(function()
-		local c = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-		if c then c:InvokeServer("TravelDressrosa") end
-	end)
-end)
-Tabs.Teleport:Button("Travel Sea 3", function()
-	pcall(function()
-		local c = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-		if c then c:InvokeServer("TravelZou") end
-	end)
-end)
-Tabs.Teleport:Button("Bay Tới Tiki Outpost", function()
-	task.spawn(function() flyTo(CFrame.new(-16547, 55, 1051), 20) end)
-end)
-
--- Tắt lơ lửng khi không bật chế độ nào
-task.spawn(function()
-	while task.wait(0.25) do
-		if not anyActive() and activeHover then
-			setHover(false)
-		end
-	end
-end)
-
--- Vòng lặp chính: Auto Farm Level / Near Mob / Boss / Material / Raid
-task.spawn(function()
-	while task.wait(0.03) do
-		if Config.AutoFarmLevel then
-			pcall(function()
-				local q = getQuestForLevel()
-				equipWeapon(Config.Weapon)
-
-				local questGui = LocalPlayer:FindFirstChild("PlayerGui")
-					and LocalPlayer.PlayerGui:FindFirstChild("Main")
-					and LocalPlayer.PlayerGui.Main:FindFirstChild("Quest")
-
-				if questGui and not questGui.Visible then
-					flyTo(q.QuestCF, 15)
-					local c = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-					if c then c:InvokeServer("StartQuest", q.Quest, q.Index) end
-				end
-
-				local _, mHrp = findEnemy(q.Mob)
-				if mHrp then
-					bringMobs(mHrp)
-					farmTargetCFrame(mHrp, 0)
-				else
-					flyStep(q.MobCF + Vector3.new(0, Config.FarmHeight, 0), Config.FlySpeed)
-				end
-			end)
-		elseif Config.AutoNearMob or Config.AutoKillAuraRaid then
-			pcall(function()
-				equipWeapon(Config.Weapon)
-				local _, mHrp = findEnemy(nil)
-				if mHrp then
-					bringMobs(mHrp)
-					farmTargetCFrame(mHrp, 0)
-				end
-			end)
-		elseif Config.AutoBoss then
-			pcall(function()
-				equipWeapon(Config.Weapon)
-				local _, bHrp = findEnemy(Config.SelectedBoss)
-				if bHrp then farmTargetCFrame(bHrp, 2) end
-			end)
-		elseif Config.AutoMaterial then
-			pcall(function()
-				equipWeapon(Config.Weapon)
-				local _, mHrp = findEnemy(nil)
-				if mHrp then
-					bringMobs(mHrp)
-					farmTargetCFrame(mHrp, 0)
-				end
-			end)
-		end
-	end
-end)
-
--- Vòng lặp phụ: Bone / Cake / Ecto / Chest / Islands / Sea Event / Race
-task.spawn(function()
-	while task.wait(0.1) do
-		pcall(function()
-			local c = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-
-			if Config.AutoRandomBone and c then
-				c:InvokeServer("Bones", "Buy", 1, 1)
-			end
-			if Config.AutoBuyChip and c then
-				c:InvokeServer("RaidsNpc", "Select", Config.SelectedChip)
-			end
-			if Config.AutoStartRaid then
-				local map = Workspace:FindFirstChild("_WorldOrigin") and Workspace._WorldOrigin:FindFirstChild("Locations")
-				local raidBtn = map and map:FindFirstChild("Raid")
-				if raidBtn and raidBtn:IsA("BasePart") then
-					firetouchinterest(getChar() and select(2, getChar()), raidBtn, 0)
-				end
-			end
-			if Config.AutoAwakenFruit and c then
-				c:InvokeServer("Awakener", "Check")
-				c:InvokeServer("Awakener", "Awaken")
-			end
-
-			if Config.AutoBone then
-				equipWeapon(Config.Weapon)
-				local _, hrp = findEnemy("Reborn Skeleton") or findEnemy("Living Zombie") or findEnemy("Demonic Soul") or findEnemy("Posessed Mummy") or findEnemy(nil)
-				if hrp then bringMobs(hrp); farmTargetCFrame(hrp, 0) end
-			elseif Config.AutoCake then
-				equipWeapon(Config.Weapon)
-				local _, hrp = findEnemy("Cake Prince") or findEnemy("Dough King") or findEnemy("Cookie Crafter") or findEnemy("Cake Guard")
-				if hrp then bringMobs(hrp); farmTargetCFrame(hrp, 0) end
-			elseif Config.AutoEcto then
-				equipWeapon(Config.Weapon)
-				local _, hrp = findEnemy("Cursed Captain") or findEnemy("Ship Steward") or findEnemy("Ship Engineer") or findEnemy("Ship Deckhand")
-				if hrp then bringMobs(hrp); farmTargetCFrame(hrp, 0) end
-			elseif Config.AutoSeaEvent then
-				equipWeapon(Config.Weapon)
-				local _, hrp = findEnemy("Terrorshark") or findEnemy("Piranha") or findEnemy("Shark") or findEnemy("Fish Crew Member")
-				if hrp then farmTargetCFrame(hrp, 3) end
-			elseif Config.AutoChest then
-				for _, obj in ipairs(Workspace:GetDescendants()) do
-					if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest") then
-						flyTo(obj.CFrame + Vector3.new(0, 3, 0), 8)
-						break
+	local function search(container)
+		if not container then return end
+		for _, mob in ipairs(container:GetChildren()) do
+			if mob ~= char then
+				local mhrp = mob:FindFirstChild("HumanoidRootPart")
+				local mhum = mob:FindFirstChild("Humanoid")
+				if mhrp and mhum and mhum.Health > 0 and (mhrp.Position - origin).Magnitude <= radius then
+					if not targetName or string.find(mob.Name, targetName) then
+						for _, part in ipairs(mob:GetChildren()) do
+							if part:IsA("BasePart") then
+								table.insert(list, { mob, part })
+							end
+						end
+						if not firstHead then
+							firstHead = mob:FindFirstChild("Head") or mhrp
+						end
 					end
 				end
-			elseif Config.AutoKitsuneIsland or Config.AutoMirage or Config.AutoPrehistoric then
-				local map = Workspace:FindFirstChild("Map")
-				local targetIsland = map and (
-					map:FindFirstChild("KitsuneIsland") or map:FindFirstChild("Kitsune Island")
-					or map:FindFirstChild("MysticIsland") or map:FindFirstChild("Mirage Island")
-					or map:FindFirstChild("PrehistoricIsland")
-				)
-				local p = targetIsland and targetIsland:FindFirstChildWhichIsA("BasePart", true)
-				if p then
-					flyStep(p.CFrame + Vector3.new(0, 30, 0), Config.FlySpeed)
+			end
+		end
+	end
+
+	search(Workspace:FindFirstChild("Enemies"))
+	search(Workspace:FindFirstChild("Characters"))
+	return list, firstHead
+end
+
+local function fireAttack()
+	pcall(function() RE_Attack:FireServer(1e-9) end)
+end
+
+local function fireHit(head, list)
+	if not head or #list == 0 then return end
+	if signedRemote and signedId and Config.DungBypass then
+		pcall(function()
+			local fakeName = string.gsub("RE/RegisterHit", ".", function(ch)
+				return string.char(bit32.bxor(string.byte(ch), math.floor(workspace:GetServerTimeNow() / 10 % 10) + 1))
+			end)
+			local seed = 0
+			pcall(function() seed = Net.seed:InvokeServer() * 2 end)
+			local sig = bit32.bxor(signedId + 909090, seed)
+			cloneref(signedRemote):FireServer(fakeName, sig, head, list)
+		end)
+	else
+		pcall(function()
+			local sig = tostring(LP.UserId):sub(2, 4) .. tostring(coroutine.running()):sub(11, 15)
+			RE_Hit:FireServer(head, list, {}, sig)
+		end)
+	end
+end
+
+-- ============================================================
+-- GIAO DIỆN NOVAUILIBRARY.LUA
+-- ============================================================
+Tabs.Info:Label("HDanh Hub - Blox Fruit (NovaUILibrary)")
+Tabs.Info:Label("Người chơi: " .. LP.Name)
+
+Tabs.Farm:Toggle("Tự Động Cày Cấp", false, function(v)
+	Config.TuDongCayCap = v
+	if v then Config.TuDongDanhBoss = false end
+end)
+
+Tabs.Farm:Toggle("Đánh Quái Gần Nhất", false, function(v)
+	Config.AutoNearMob = v
+end)
+
+Tabs.Farm:Toggle("Gom Quái (Bulk Gather)", true, function(v)
+	Config.GomQuai = v
+end)
+
+Tabs.Farm:Slider("Độ Cao Lơ Lửng", 5, 50, Config.DoCaoLoLung, function(v)
+	Config.DoCaoLoLung = tonumber(v) or 28
+end)
+
+Tabs.Farm:Toggle("Auto Bone", false, function(v) Config.AutoBone = v end)
+Tabs.Farm:Toggle("Auto Random Bone", false, function(v) Config.AutoRandomBone = v end)
+Tabs.Farm:Toggle("Auto Cake Prince", false, function(v) Config.AutoCake = v end)
+Tabs.Farm:Toggle("Auto Ectoplasm", false, function(v) Config.AutoEcto = v end)
+Tabs.Farm:Toggle("Auto Chest", false, function(v) Config.AutoChest = v end)
+
+Tabs.Boss:Dropdown("Chọn Boss", {
+	"The Gorilla King", "Bobby", "The Saw", "Yeti", "Mob Leader", "Vice Admiral",
+	"Warden", "Chief Warden", "Swan", "Magma Admiral", "Fishman Lord", "Wysper",
+	"Thunder God", "Cyborg", "Ice Admiral", "Greybeard"
+}, Config.ChonBoss, function(v)
+	Config.ChonBoss = typeof(v) == "table" and v[1] or v
+end)
+
+Tabs.Boss:Toggle("Tự Động Đánh Boss", false, function(v)
+	Config.TuDongDanhBoss = v
+	if v then Config.TuDongCayCap = false end
+end)
+
+Tabs.Event:Toggle("Auto Đảo Cáo (Kitsune)", false, function(v) Config.AutoKitsune = v end)
+Tabs.Event:Toggle("Auto Sea Event", false, function(v) Config.AutoSeaEvent = v end)
+Tabs.Event:Toggle("Auto Mirage Island", false, function(v) Config.AutoMirage = v end)
+Tabs.Event:Toggle("Auto Prehistoric Island", false, function(v) Config.AutoPrehistoric = v end)
+Tabs.Event:Toggle("Khóa Góc Nhìn Trăng Tròn", false, function(v) Config.LockMoon = v end)
+Tabs.Race:Toggle("Auto Kích Hoạt Tộc", false, function(v) Config.AutoRaceAwaken = v end)
+
+Tabs.Items:Toggle("Auto Saber", false, function(v) Config.AutoSaber = v end)
+Tabs.Items:Toggle("Auto Pole V1", false, function(v) Config.AutoPoleV1 = v end)
+Tabs.Items:Toggle("Auto Cưa Cá Mập (Shark Saw)", false, function(v) Config.AutoSharkSaw = v end)
+Tabs.Items:Toggle("Auto Rengoku", false, function(v) Config.AutoRengoku = v end)
+Tabs.Items:Toggle("Auto Yama", false, function(v) Config.AutoYama = v end)
+Tabs.Items:Toggle("Auto Tushita", false, function(v) Config.AutoTushita = v end)
+Tabs.Items:Toggle("Auto Skull Guitar", false, function(v) Config.AutoSkullGuitar = v end)
+Tabs.Items:Toggle("Auto Buddy Sword", false, function(v) Config.AutoBuddySword = v end)
+Tabs.Items:Toggle("Auto Observation V2", false, function(v) Config.AutoObsV2 = v end)
+Tabs.Items:Toggle("Auto Rainbow Haki", false, function(v) Config.AutoRainbowHaki = v end)
+
+Tabs.Raid:Dropdown("Chọn Chip Đột Kích", {
+	"Flame", "Ice", "Quake", "Light", "Dark", "Spider", "Rumble", "Magma", "Buddha", "Dough"
+}, Config.SelectedChip, function(v)
+	Config.SelectedChip = typeof(v) == "table" and v[1] or v
+end)
+Tabs.Raid:Toggle("Auto Buy Chip", false, function(v) Config.AutoBuyChip = v end)
+Tabs.Raid:Toggle("Auto Start Raid", false, function(v) Config.AutoStartRaid = v end)
+Tabs.Raid:Toggle("Auto Awaken Fruit", false, function(v) Config.AutoAwakenFruit = v end)
+
+Tabs.Stats:Toggle("Auto Add Melee", false, function(v) Config.AutoStats.Melee = v end)
+Tabs.Stats:Toggle("Auto Add Defense", false, function(v) Config.AutoStats.Defense = v end)
+Tabs.Stats:Toggle("Auto Add Sword", false, function(v) Config.AutoStats.Sword = v end)
+Tabs.Stats:Toggle("Auto Add Gun", false, function(v) Config.AutoStats.Gun = v end)
+Tabs.Stats:Toggle("Auto Add Blox Fruit", false, function(v) Config.AutoStats.DemonFruit = v end)
+
+Tabs.Teleport:Button("Travel Sea 1", function()
+	pcall(function() CommF:InvokeServer("TravelMain") end)
+end)
+Tabs.Teleport:Button("Travel Sea 2", function()
+	pcall(function() CommF:InvokeServer("TravelDressrosa") end)
+end)
+Tabs.Teleport:Button("Travel Sea 3", function()
+	pcall(function() CommF:InvokeServer("TravelZou") end)
+end)
+
+Tabs.Settings:Toggle("Tự Đánh Xa", true, function(v) Config.TuDanhXa = v end)
+Tabs.Settings:Toggle("Dùng Bypass", true, function(v) Config.DungBypass = v end)
+Tabs.Settings:Dropdown("Loại Vũ Khí", { "Melee", "Sword", "Blox Fruit", "Gun" }, Config.LoaiVuKhi, function(v)
+	Config.LoaiVuKhi = typeof(v) == "table" and v[1] or v
+end)
+Tabs.Settings:Slider("Bán Kính Đánh", 20, 200, Config.BanKinhDanh, function(v)
+	Config.BanKinhDanh = tonumber(v) or 80
+end)
+Tabs.Settings:Slider("Tốc Độ Đánh", 0.01, 1, Config.TocDoDanh, function(v)
+	Config.TocDoDanh = tonumber(v) or 0.03
+end)
+Tabs.Settings:Slider("Tốc Độ Bay", 80, 400, Config.TocDoBay, function(v)
+	Config.TocDoBay = tonumber(v) or 220
+end)
+
+-- ============================================================
+-- VÒNG LẶP ĐÁNH XA + GOM QUÁI (Theo attack.txt)
+-- ============================================================
+task.spawn(function()
+	while task.wait(Config.TocDoDanh) do
+		if not Config.TuDanhXa and not Config.TuDongCayCap and not Config.TuDongDanhBoss and not Config.AutoNearMob then
+			continue
+		end
+
+		local char = LP.Character
+		if not char then continue end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then continue end
+
+		local w = getWeapon()
+		if w then equipWeapon(w) end
+		autoHaki()
+
+		local targetName = nil
+		if Config.TuDongDanhBoss then
+			targetName = Config.ChonBoss
+		elseif Config.TuDongCayCap then
+			targetName = Mon
+		end
+
+		local list, head = scanTargets(Config.BanKinhDanh, targetName)
+		if #list == 0 and not Config.TuDongCayCap and not Config.TuDongDanhBoss then
+			list, head = scanTargets(Config.BanKinhDanh, nil)
+		end
+
+		if #list == 0 then continue end
+
+		if Config.GomQuai then
+			local hrp = char:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				local gatherPos = CFrame.new(hrp.Position.X, hrp.Position.Y - 4, hrp.Position.Z)
+				local allEnemies = Workspace:FindFirstChild("Enemies")
+				if allEnemies then
+					for _, mob in ipairs(allEnemies:GetChildren()) do
+						local mhrp = mob:FindFirstChild("HumanoidRootPart")
+						local mhum = mob:FindFirstChild("Humanoid")
+						if mhrp and mhum and mhum.Health > 0 then
+							local isTarget = false
+							if Config.TuDongCayCap and Mon and string.find(mob.Name, Mon) then
+								isTarget = true
+							elseif Config.TuDongDanhBoss and string.find(mob.Name, Config.ChonBoss) then
+								isTarget = true
+							elseif not Config.TuDongCayCap and not Config.TuDongDanhBoss then
+								isTarget = true
+							end
+
+							if isTarget then
+								pcall(function()
+									mhrp.CFrame = gatherPos
+									mhrp.Size = Vector3.new(60, 60, 60)
+									mhrp.CanCollide = false
+									mhum.WalkSpeed = 0
+									mhum.JumpPower = 0
+									local anim = mhum:FindFirstChild("Animator")
+									if anim then anim:Destroy() end
+								end)
+							end
+						end
+					end
+					pcall(function() sethiddenproperty(LP, "SimulationRadius", math.huge) end)
 				end
 			end
+		end
 
+		fireAttack()
+		fireHit(head, list)
+	end
+end)
+
+-- ============================================================
+-- VÒNG LẶP CÀY CẤP / BOSS / LƠ LỬNG MƯỢT (Fix Quest Lock)
+-- ============================================================
+task.spawn(function()
+	while task.wait(0.05) do
+		local isFarming = Config.TuDongCayCap or Config.TuDongDanhBoss or Config.AutoNearMob
+		local char = LP.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+		if not isFarming then
+			if hrp then clearHover(hrp) end
+			if char then setNoClip(char, false) end
+			continue
+		end
+
+		if not char or not hrp or not hum or hum.Health <= 0 then continue end
+
+		pcall(function()
+			if Config.TuDongDanhBoss then
+				local targetBoss = nil
+				local enemies = Workspace:FindFirstChild("Enemies")
+				if enemies then
+					for _, v in ipairs(enemies:GetChildren()) do
+						if v.Name == Config.ChonBoss and v:FindFirstChild("Humanoid") and v:FindFirstChild("HumanoidRootPart") and v.Humanoid.Health > 0 then
+							targetBoss = v
+							break
+						end
+					end
+				end
+
+				if targetBoss then
+					moveSmoothTo(CFrame.new(
+						targetBoss.HumanoidRootPart.Position.X,
+						targetBoss.HumanoidRootPart.Position.Y + Config.DoCaoLoLung,
+						targetBoss.HumanoidRootPart.Position.Z
+					))
+				else
+					local spawnCF = BossData[Config.ChonBoss]
+					if spawnCF then
+						moveSmoothTo(CFrame.new(spawnCF.X, spawnCF.Y + Config.DoCaoLoLung, spawnCF.Z))
+					end
+				end
+				return
+			end
+
+			if Config.TuDongCayCap then
+				CheckLevel()
+				if not Mon then return end
+
+				local questVisible = false
+				local questText = ""
+				pcall(function()
+					questVisible = LP.PlayerGui.Main.Quest.Visible
+					if questVisible then
+						questText = LP.PlayerGui.Main.Quest.Container.QuestTitle.Title.Text
+					end
+				end)
+
+				if questVisible and questText ~= "" and NameMon and not string.find(questText, NameMon) then
+					CommF:InvokeServer("AbandonQuest")
+				end
+
+				if not questVisible then
+					if tick() - _lastQuestTime > 2 then
+						_lastQuestTime = tick()
+						CommF:InvokeServer("StartQuest", NameQuest, QuestLv)
+					end
+				end
+
+				local targetMob = nil
+				local enemies = Workspace:FindFirstChild("Enemies")
+				if enemies then
+					for _, v in ipairs(enemies:GetChildren()) do
+						if v.Name == Mon and v:FindFirstChild("Humanoid") and v:FindFirstChild("HumanoidRootPart") and v.Humanoid.Health > 0 then
+							targetMob = v
+							break
+						end
+					end
+				end
+
+				if targetMob then
+					moveSmoothTo(CFrame.new(
+						targetMob.HumanoidRootPart.Position.X,
+						targetMob.HumanoidRootPart.Position.Y + Config.DoCaoLoLung,
+						targetMob.HumanoidRootPart.Position.Z
+					))
+				end
+				return
+			end
+
+			if Config.AutoNearMob then
+				local enemies = Workspace:FindFirstChild("Enemies")
+				if enemies then
+					for _, v in ipairs(enemies:GetChildren()) do
+						if v:FindFirstChild("Humanoid") and v:FindFirstChild("HumanoidRootPart") and v.Humanoid.Health > 0 then
+							moveSmoothTo(CFrame.new(
+								v.HumanoidRootPart.Position.X,
+								v.HumanoidRootPart.Position.Y + Config.DoCaoLoLung,
+								v.HumanoidRootPart.Position.Z
+							))
+							break
+						end
+					end
+				end
+			end
+		end)
+	end
+end)
+
+-- ============================================================
+-- VÒNG LẶP SỰ KIỆN / ĐỘT KÍCH / TỘC / CHỈ SỐ
+-- ============================================================
+task.spawn(function()
+	while task.wait(0.35) do
+		pcall(function()
+			if Config.AutoRandomBone then
+				CommF:InvokeServer("Bones", "Buy", 1, 1)
+			end
+			if Config.AutoBuyChip then
+				CommF:InvokeServer("RaidsNpc", "Select", Config.SelectedChip)
+			end
+			if Config.AutoAwakenFruit then
+				CommF:InvokeServer("Awakener", "Check")
+				CommF:InvokeServer("Awakener", "Awaken")
+			end
+			if Config.AutoRaceAwaken then
+				local commE = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommE")
+				if commE then commE:FireServer("ActivateAbility") end
+			end
 			if Config.LockMoon then
 				local cam = Workspace.CurrentCamera
-				local _, hrp = getChar()
+				local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
 				if cam and hrp then
 					local moonDir = Lighting:GetMoonDirection()
 					cam.CFrame = CFrame.lookAt(hrp.Position + Vector3.new(0, 5, 0), hrp.Position + moonDir * 100)
 				end
 			end
 
-			if Config.AutoRaceAwaken then
-				local commE = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommE")
-				if commE then commE:FireServer("ActivateAbility") end
-			end
-		end)
-	end
-end)
-
--- Vòng lặp cộng chỉ số
-task.spawn(function()
-	while task.wait(0.45) do
-		pcall(function()
-			local c = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-			if not c then return end
-			if Config.AutoStats.Melee then c:InvokeServer("AddPoint", "Melee", 1) end
-			if Config.AutoStats.Defense then c:InvokeServer("AddPoint", "Defense", 1) end
-			if Config.AutoStats.Sword then c:InvokeServer("AddPoint", "Sword", 1) end
-			if Config.AutoStats.Gun then c:InvokeServer("AddPoint", "Gun", 1) end
-			if Config.AutoStats.DemonFruit then c:InvokeServer("AddPoint", "Demon Fruit", 1) end
+			if Config.AutoStats.Melee then CommF:InvokeServer("AddPoint", "Melee", 1) end
+			if Config.AutoStats.Defense then CommF:InvokeServer("AddPoint", "Defense", 1) end
+			if Config.AutoStats.Sword then CommF:InvokeServer("AddPoint", "Sword", 1) end
+			if Config.AutoStats.Gun then CommF:InvokeServer("AddPoint", "Gun", 1) end
+			if Config.AutoStats.DemonFruit then CommF:InvokeServer("AddPoint", "Demon Fruit", 1) end
 		end)
 	end
 end)

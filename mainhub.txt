@@ -63,9 +63,9 @@ _G.DungBypass        = true
 _G.ChonBoss          = "The Gorilla King"
 _G.LoaiVuKhi         = "Melee" -- "Melee", "Sword", "Blox Fruit", "Gun"
 _G.BanKinhDanh       = 80
-_G.TocDoDanh         = 0.03
+_G.TocDoDanh         = 0.05
 _G.DoCaoLoLung       = 24
-_G.TocDoBay          = 200
+_G.TocDoBay          = 190
 _G.KhoangCachDuoiChan = 4
 
 local ExtraConfig = {
@@ -85,11 +85,12 @@ local ExtraConfig = {
 	}
 }
 
--- Biến trạng thái nhiệm vụ & neo độ cao
+-- Biến trạng thái nhiệm vụ, seed & neo độ cao
 local _lastQuestTime = 0
 local Mon, NameMon, NameQuest, QuestLv
 local _anchorY = nil
 local _anchorKey = nil
+local _cachedSeed = 0
 
 -- Dữ liệu Boss
 local BossData = {
@@ -135,6 +136,21 @@ for _, container in ipairs({
 		end)
 	end
 end
+
+-- Cập nhật seed bất đồng bộ để không làm nghẽn nhịp đánh
+task.spawn(function()
+	while task.wait(1.5) do
+		pcall(function()
+			local seedRemote = Net:FindFirstChild("seed")
+			if seedRemote and seedRemote:IsA("RemoteFunction") then
+				local val = seedRemote:InvokeServer()
+				if typeof(val) == "number" then
+					_cachedSeed = val * 2
+				end
+			end
+		end)
+	end
+end)
 
 -- ============================================================
 -- CHỐNG AFK
@@ -202,7 +218,8 @@ local function ensureBodyClip(hrp)
 	if not bv then
 		bv = Instance.new("BodyVelocity")
 		bv.Name = "BodyClip"
-		bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+		bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+		bv.P = 2500
 		bv.Velocity = Vector3.zero
 		bv.Parent = hrp
 	end
@@ -229,25 +246,29 @@ local function flyAndHover(targetCF, speed, dt)
 	local delta = targetCF.Position - hrp.Position
 	local dist = delta.Magnitude
 
-	if dist <= 4 then
+	if dist <= 5 then
 		if bv then bv.Velocity = Vector3.zero end
 		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
 		return
 	end
 
-	local moveSpeed = math.max(speed or _G.TocDoBay, 60)
-	local step = math.min(dist, moveSpeed * (dt or 0.05))
-	if bv then bv.Velocity = delta.Unit * moveSpeed end
-	hrp.CFrame = CFrame.new(hrp.Position + delta.Unit * step)
+	local moveSpeed = math.clamp(speed or _G.TocDoBay, 60, 350)
+	local clampedDt = math.min(dt or 0.03, 0.1)
+	local step = math.min(dist, moveSpeed * clampedDt)
+	local dir = delta.Unit
+
+	if bv then bv.Velocity = dir * moveSpeed end
+	hrp.AssemblyLinearVelocity = dir * moveSpeed
+	hrp.CFrame = CFrame.new(hrp.Position + dir * step)
 end
 
 local function gatherMobsUnderFeet(hrp, targetName, offsetY)
 	if not _G.GomQuai or not hrp then return end
 
-	-- 1 điểm cố định ngay dưới chân người chơi
 	local gatherCF = CFrame.new(
 		hrp.Position.X,
-		hrp.Position.Y - (offsetY or _G.KhoangCachDuoiChan),
+		hrp.Position.Y - math.max(offsetY or _G.KhoangCachDuoiChan, 2),
 		hrp.Position.Z
 	)
 
@@ -276,7 +297,9 @@ local function gatherMobsUnderFeet(hrp, targetName, offsetY)
 	end
 
 	pcall(function()
-		sethiddenproperty(LP, "SimulationRadius", math.huge)
+		if typeof(sethiddenproperty) == "function" then
+			sethiddenproperty(LP, "SimulationRadius", math.huge)
+		end
 	end)
 end
 
@@ -284,8 +307,11 @@ end
 -- CHECK LEVEL & ĐÁNH XA (Từ attack.txt)
 -- ============================================================
 function CheckLevel()
-	local lvl = LP.Data.Level.Value
+	local dataFolder = LP:FindFirstChild("Data")
+	local lvlObj = dataFolder and dataFolder:FindFirstChild("Level")
+	local lvl = lvlObj and lvlObj.Value or 1
 	local place = game.PlaceId
+
 	if place == 2753915549 or place == 85211729168715 then
 		if lvl <= 9 then
 			Mon="Bandit"; NameMon="Bandit"; NameQuest="BanditQuest1"; QuestLv=1
@@ -409,10 +435,9 @@ local function fireHit(head, list)
 			local fakeName = string.gsub("RE/RegisterHit", ".", function(ch)
 				return string.char(bit32.bxor(string.byte(ch), math.floor(workspace:GetServerTimeNow() / 10 % 10) + 1))
 			end)
-			local seed = 0
-			pcall(function() seed = Net.seed:InvokeServer() * 2 end)
-			local sig = bit32.bxor(signedId + 909090, seed)
-			cloneref(signedRemote):FireServer(fakeName, sig, head, list)
+			local sig = bit32.bxor(signedId + 909090, _cachedSeed)
+			local targetRemote = (typeof(cloneref) == "function") and cloneref(signedRemote) or signedRemote
+			targetRemote:FireServer(fakeName, sig, head, list)
 		end)
 	else
 		pcall(function()
@@ -546,11 +571,11 @@ Tabs.Farm:Slider("Độ Cao Lơ Lửng", 4, 50, _G.DoCaoLoLung, function(v)
 	_G.DoCaoLoLung = tonumber(v) or 24
 	_anchorY = nil
 end)
-Tabs.Farm:Slider("Khoảng Cách Quái Dưới Chân", 1, 12, _G.KhoangCachDuoiChan, function(v)
+Tabs.Farm:Slider("Khoảng Cách Quái Dưới Chân", 2, 12, _G.KhoangCachDuoiChan, function(v)
 	_G.KhoangCachDuoiChan = tonumber(v) or 4
 end)
-Tabs.Farm:Slider("Tốc Độ Bay", 80, 400, _G.TocDoBay, function(v)
-	_G.TocDoBay = tonumber(v) or 200
+Tabs.Farm:Slider("Tốc Độ Bay", 80, 350, _G.TocDoBay, function(v)
+	_G.TocDoBay = tonumber(v) or 190
 end)
 
 Tabs.Boss:Dropdown("Chọn Boss", {
@@ -575,14 +600,14 @@ end)
 Tabs.Attack:Slider("Bán Kính Đánh", 20, 200, _G.BanKinhDanh, function(v)
 	_G.BanKinhDanh = tonumber(v) or 80
 end)
-Tabs.Attack:Slider("Tốc Độ Đánh", 0.01, 1, _G.TocDoDanh, function(v)
-	_G.TocDoDanh = tonumber(v) or 0.03
+Tabs.Attack:Slider("Tốc Độ Đánh", 0.02, 1, _G.TocDoDanh, function(v)
+	_G.TocDoDanh = tonumber(v) or 0.05
 end)
 
 Tabs.Settings:Toggle("Tự Đánh Xa", true, function(v) _G.TuDanhXa = v end)
 Tabs.Settings:Toggle("Dùng Bypass", true, function(v) _G.DungBypass = v end)
-Tabs.Settings:Slider("Tốc Độ Bay", 80, 400, _G.TocDoBay, function(v)
-	_G.TocDoBay = tonumber(v) or 200
+Tabs.Settings:Slider("Tốc Độ Bay", 80, 350, _G.TocDoBay, function(v)
+	_G.TocDoBay = tonumber(v) or 190
 end)
 
 Tabs.Teleport:Button("Travel Sea 1", function() pcall(function() CommF:InvokeServer("TravelMain") end) end)
@@ -611,10 +636,12 @@ Tabs.Race:Toggle("Auto Kích Hoạt Tộc", false, function(v) ExtraConfig.AutoR
 -- VÒNG LẶP ĐÁNH XA + GOM QUÁI DƯỚI CHÂN PLAYER
 -- ============================================================
 task.spawn(function()
-	while task.wait(_G.TocDoDanh) do
-		if not _G.TuDanhXa and not _G.TuDongCayCap and not _G.TuDongDanhBoss and not ExtraConfig.AutoNearMob then
-			continue
-		end
+	while true do
+		local waitTime = math.max(tonumber(_G.TocDoDanh) or 0.05, 0.02)
+		task.wait(waitTime)
+
+		local isActive = _G.TuDanhXa or _G.TuDongCayCap or _G.TuDongDanhBoss or ExtraConfig.AutoNearMob
+		if not isActive then continue end
 
 		local char = LP.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -628,8 +655,12 @@ task.spawn(function()
 		local targetName = nil
 		if _G.TuDongDanhBoss then
 			targetName = _G.ChonBoss
-		elseif _G.TuDongCayCap then
+		elseif _G.TuDongCayCap and Mon then
 			targetName = Mon
+		end
+
+		if _G.GomQuai then
+			gatherMobsUnderFeet(hrp, targetName, _G.KhoangCachDuoiChan)
 		end
 
 		local list, head = scanTargets(_G.BanKinhDanh, targetName)
@@ -639,14 +670,13 @@ task.spawn(function()
 
 		if #list == 0 then continue end
 
-		gatherMobsUnderFeet(hrp, targetName, _G.KhoangCachDuoiChan)
 		fireAttack()
 		fireHit(head, list)
 	end
 end)
 
 -- ============================================================
--- VÒNG LẶP BAY + LƠ LỬNG ỔN ĐỊNH + NHẬN NHIỆM VỤ
+-- VÒNG LẶP BAY + LƠ LỬNG ỔN ĐỊNH + NHẬN NHIỆM VỤ CÀY LEVEL
 -- ============================================================
 task.spawn(function()
 	while true do
@@ -698,23 +728,29 @@ task.spawn(function()
 
 			if _G.TuDongCayCap then
 				CheckLevel()
-				if not Mon then return end
+				if not Mon or not NameQuest or not QuestLv then return end
 
-				local questVisible = false
+				local questGui = LP:FindFirstChild("PlayerGui")
+					and LP.PlayerGui:FindFirstChild("Main")
+					and LP.PlayerGui.Main:FindFirstChild("Quest")
+
+				local questVisible = questGui and questGui.Visible or false
 				local questText = ""
-				pcall(function()
-					questVisible = LP.PlayerGui.Main.Quest.Visible
-					if questVisible then
-						questText = LP.PlayerGui.Main.Quest.Container.QuestTitle.Title.Text
+				if questVisible then
+					local titleLbl = questGui:FindFirstChild("Container")
+						and questGui.Container:FindFirstChild("QuestTitle")
+						and questGui.Container.QuestTitle:FindFirstChild("Title")
+					if titleLbl and titleLbl:IsA("TextLabel") then
+						questText = titleLbl.Text
 					end
-				end)
+				end
 
-				if questVisible and questText ~= "" and NameMon and not string.find(questText, NameMon) then
+				if questVisible and questText ~= "" and NameMon and not string.find(questText, NameMon, 1, true) then
 					CommF:InvokeServer("AbandonQuest")
 				end
 
 				if not questVisible then
-					if tick() - _lastQuestTime > 2 then
+					if tick() - _lastQuestTime > 2.2 then
 						_lastQuestTime = tick()
 						CommF:InvokeServer("StartQuest", NameQuest, QuestLv)
 					end

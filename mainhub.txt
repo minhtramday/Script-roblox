@@ -1,0 +1,503 @@
+-- HDanh Hub - Blox Fruit (Adapted for NovaUILibrary.lua)
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local VirtualUser = game:GetService("VirtualUser")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Tải script tối ưu/hỗ trợ như cấu trúc gốc (bọc pcall để tránh lỗi mạng làm đứng script)
+pcall(function()
+	loadstring(game:HttpGet("https://raw.githubusercontent.com/hdanh1011/fixlag/refs/heads/main/fixlagbyhdanh.lua"))()
+end)
+
+-- Kiểm tra executor hợp lệ
+local ALLOWED_EXECUTORS = {
+	"Delta", "Arceus", "Xeno", "Swift", "Volcano", "CodeX",
+	"KRNL", "Solara", "AWP", "Wave", "Fluxus", "Ronix"
+}
+
+local function isExecutorAllowed()
+	local execName = ""
+	pcall(function()
+		if typeof(identifyexecutor) == "function" then
+			execName = tostring(identifyexecutor())
+		elseif typeof(getexecutorname) == "function" then
+			execName = tostring(getexecutorname())
+		end
+	end)
+	if execName == "" then
+		return true
+	end
+	local lower = string.lower(execName)
+	for _, allowed in ipairs(ALLOWED_EXECUTORS) do
+		if string.find(lower, string.lower(allowed), 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+if not isExecutorAllowed() then
+	LocalPlayer:Kick("Executor khong duoc ho tro boi HDanh Hub.")
+	return
+end
+
+-- Chống AFK (Anti-AFK)
+LocalPlayer.Idled:Connect(function()
+	pcall(function()
+		VirtualUser:CaptureController()
+		VirtualUser:ClickButton2(Vector2.new())
+	end)
+end)
+
+-- Trạng thái cấu hình toàn cục
+local Config = {
+	Weapon = "Melee",
+	AutoFarmLevel = false,
+	AutoNearMob = false,
+	FastAttack = false,
+	AutoBringMob = false,
+	AutoBone = false,
+	AutoCake = false,
+	AutoEcto = false,
+	AutoSeaEvent = false,
+	AutoMirage = false,
+	AutoPrehistoric = false,
+	AutoSaber = false,
+	AutoPoleV1 = false,
+	AutoSharkSaw = false,
+	AutoRengoku = false,
+	AutoYama = false,
+	AutoTushita = false,
+	AutoSkullGuitar = false,
+	AutoBuddySword = false,
+	AutoRaceAwaken = false,
+	AutoStats = {
+		Melee = false,
+		Defense = false,
+		Sword = false,
+		Gun = false,
+		DemonFruit = false
+	}
+}
+
+-- Tải NovaUILibrary
+local NovaUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/minhtramday/Blox-fruit/refs/heads/main/NovaUILibrary.lua"))()
+
+local function callFirstMethod(obj, methodNames, ...)
+	if not obj then return nil end
+	for _, name in ipairs(methodNames) do
+		local fn = obj[name]
+		if typeof(fn) == "function" then
+			local ok, res = pcall(fn, obj, ...)
+			if ok then
+				return res
+			end
+		end
+	end
+	return nil
+end
+
+local function createWindow(lib)
+	if typeof(lib) == "table" then
+		local win = callFirstMethod(lib, { "CreateWindow", "Window", "MakeWindow", "New" }, {
+			Title = "HDanh Hub - Blox Fruit",
+			Name = "HDanh Hub - Blox Fruit",
+			SubTitle = "Blox Fruits",
+			Theme = "Pink"
+		})
+		if win then return win end
+		return callFirstMethod(lib, { "CreateWindow", "Window", "MakeWindow", "New" }, "HDanh Hub - Blox Fruit")
+	elseif typeof(lib) == "function" then
+		local ok, win = pcall(lib, { Title = "HDanh Hub - Blox Fruit", Name = "HDanh Hub - Blox Fruit" })
+		if ok and win then return win end
+	end
+	return nil
+end
+
+local Window = createWindow(NovaUI)
+
+local function wrapTab(rawTab)
+	local tab = {}
+	function tab:Toggle(title, defaultVal, callback)
+		local ctrl = callFirstMethod(rawTab, { "AddToggle", "Toggle", "CreateToggle" }, {
+			Title = title,
+			Name = title,
+			Default = defaultVal,
+			Callback = callback
+		})
+		if not ctrl then
+			callFirstMethod(rawTab, { "AddToggle", "Toggle", "CreateToggle" }, title, defaultVal, callback)
+		end
+		return ctrl
+	end
+
+	function tab:Button(title, callback)
+		local ctrl = callFirstMethod(rawTab, { "AddButton", "Button", "CreateButton" }, {
+			Title = title,
+			Name = title,
+			Callback = callback
+		})
+		if not ctrl then
+			callFirstMethod(rawTab, { "AddButton", "Button", "CreateButton" }, title, callback)
+		end
+		return ctrl
+	end
+
+	function tab:Dropdown(title, options, defaultVal, callback)
+		local ctrl = callFirstMethod(rawTab, { "AddDropdown", "Dropdown", "CreateDropdown" }, {
+			Title = title,
+			Name = title,
+			Values = options,
+			Options = options,
+			Default = defaultVal,
+			Callback = callback
+		})
+		if not ctrl then
+			callFirstMethod(rawTab, { "AddDropdown", "Dropdown", "CreateDropdown" }, title, options, callback)
+		end
+		return ctrl
+	end
+
+	function tab:Label(text)
+		return callFirstMethod(rawTab, { "AddLabel", "Label", "AddParagraph", "Paragraph" }, text)
+	end
+
+	return tab
+end
+
+local function makeTab(name)
+	local raw = callFirstMethod(Window, { "AddTab", "Tab", "CreateTab", "MakeTab" }, {
+		Title = name,
+		Name = name
+	}) or callFirstMethod(Window, { "AddTab", "Tab", "CreateTab", "MakeTab" }, name)
+	return wrapTab(raw)
+end
+
+-- Khởi tạo các tab theo cấu trúc gốc
+local Tabs = {
+	Info = makeTab("Thông Tin"),
+	Farm = makeTab("Cày Cấp"),
+	Event = makeTab("Sự Kiện"),
+	Items = makeTab("Lấy & Nâng Cấp Vật Phẩm"),
+	Settings = makeTab("Cài Đặt"),
+	Webhook = makeTab("Webhook"),
+	Stats = makeTab("Chỉ Số"),
+	Players = makeTab("Người Chơi"),
+	Teleport = makeTab("Dịch Chuyển"),
+	Fake = makeTab("Giả Mạo"),
+	Fruit = makeTab("Trái Ác Quỷ"),
+	Raid = makeTab("Đột Kích"),
+	Race = makeTab("Nâng Cấp Chủng Tộc"),
+	Shop = makeTab("Cửa Hàng"),
+	Misc = makeTab("Khác")
+}
+
+-- Hàm hỗ trợ nhân vật & dịch chuyển
+local function getCharacterParts()
+	local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	return char, hrp, hum
+end
+
+local function tpTo(targetCFrame)
+	local _, hrp = getCharacterParts()
+	if not hrp or typeof(targetCFrame) ~= "CFrame" then return end
+	local dist = (hrp.Position - targetCFrame.Position).Magnitude
+	if dist < 25 then
+		hrp.CFrame = targetCFrame
+		return
+	end
+	local tweenInfo = TweenInfo.new(math.clamp(dist / 320, 0.1, 4), Enum.EasingStyle.Linear)
+	local tween = TweenService:Create(hrp, tweenInfo, { CFrame = targetCFrame })
+	tween:Play()
+	tween.Completed:Wait()
+end
+
+local function equipWeaponByType(weaponType)
+	local char = LocalPlayer.Character
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	if not char or not backpack then return end
+
+	local equipped = char:FindFirstChildOfClass("Tool")
+	if equipped and equipped.ToolTip == weaponType then
+		return
+	end
+
+	for _, tool in ipairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") and tool.ToolTip == weaponType then
+			if char:FindFirstChildOfClass("Humanoid") then
+				char.Humanoid:EquipTool(tool)
+			end
+			break
+		end
+	end
+end
+
+local function clickCenterScreen()
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	local x, y = cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5
+	pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
+		task.wait(0.03)
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
+	end)
+end
+
+-- Xác định nhiệm vụ/quái theo level hiện tại (CheckLevel)
+local function checkLevelData()
+	local level = 1
+	local data = LocalPlayer:FindFirstChild("Data")
+	if data and data:FindFirstChild("Level") then
+		level = data.Level.Value
+	end
+
+	if level < 10 then
+		return {
+			MobName = "Bandit",
+			QuestName = "BanditQuest1",
+			QuestIndex = 1,
+			QuestCFrame = CFrame.new(1059.37, 15.44, 1550.42),
+			MobCFrame = CFrame.new(1145, 16, 1632)
+		}
+	elseif level < 15 then
+		return {
+			MobName = "Monkey",
+			QuestName = "JungleQuest",
+			QuestIndex = 1,
+			QuestCFrame = CFrame.new(-1598.08, 35.55, 153.37),
+			MobCFrame = CFrame.new(-1488, 48, 23)
+		}
+	else
+		return {
+			MobName = "Gorilla",
+			QuestName = "JungleQuest",
+			QuestIndex = 2,
+			QuestCFrame = CFrame.new(-1598.08, 35.55, 153.37),
+			MobCFrame = CFrame.new(-1129, 40, -451)
+		}
+	end
+end
+
+local function findEnemyByName(name)
+	local enemies = Workspace:FindFirstChild("Enemies")
+	if not enemies then return nil end
+	for _, mob in ipairs(enemies:GetChildren()) do
+		local hum = mob:FindFirstChildOfClass("Humanoid")
+		local hrp = mob:FindFirstChild("HumanoidRootPart")
+		if (not name or mob.Name == name) and hum and hum.Health > 0 and hrp then
+			return mob, hrp, hum
+		end
+	end
+	return nil
+end
+
+-- Gắn điều khiển UI cho các tab chính
+Tabs.Info:Label("HDanh Hub - Đã kết nối NovaUILibrary")
+Tabs.Info:Label("Người chơi: " .. LocalPlayer.Name)
+
+Tabs.Farm:Dropdown("Chọn Vũ Khí", { "Melee", "Sword", "Blox Fruit", "Gun" }, "Melee", function(val)
+	Config.Weapon = val
+end)
+
+Tabs.Farm:Toggle("Tự Động Cày Cấp (Auto Farm Level)", false, function(state)
+	Config.AutoFarmLevel = state
+end)
+
+Tabs.Farm:Toggle("Đánh Quái Gần Nhất (Auto Near Mob)", false, function(state)
+	Config.AutoNearMob = state
+end)
+
+Tabs.Farm:Toggle("Đánh Nhanh (Fast Attack)", false, function(state)
+	Config.FastAttack = state
+end)
+
+Tabs.Farm:Toggle("Tự Động Cày Xương (Auto Bone)", false, function(state)
+	Config.AutoBone = state
+end)
+
+Tabs.Farm:Toggle("Tự Động Cày Bánh (Auto Cake Prince)", false, function(state)
+	Config.AutoCake = state
+end)
+
+Tabs.Farm:Toggle("Tự Động Cày Ectoplasm", false, function(state)
+	Config.AutoEcto = state
+end)
+
+Tabs.Event:Toggle("Tự Động Sự Kiện Biển (Sea Event)", false, function(state)
+	Config.AutoSeaEvent = state
+end)
+
+Tabs.Event:Toggle("Tự Động Đảo Bí Ẩn (Mirage)", false, function(state)
+	Config.AutoMirage = state
+end)
+
+Tabs.Event:Toggle("Tự Động Đảo Tiền Sử (Prehistoric)", false, function(state)
+	Config.AutoPrehistoric = state
+end)
+
+Tabs.Items:Toggle("Tự Động Lấy Saber", false, function(state)
+	Config.AutoSaber = state
+end)
+
+Tabs.Items:Toggle("Tự Động Lấy Pole V1", false, function(state)
+	Config.AutoPoleV1 = state
+end)
+
+Tabs.Items:Toggle("Tự Động Lấy Cưa Cá Mập", false, function(state)
+	Config.AutoSharkSaw = state
+end)
+
+Tabs.Items:Toggle("Tự Động Lấy Kiếm Quản Ngục", false, function(state)
+	Config.AutoRengoku = state
+end)
+
+Tabs.Items:Toggle("Tự Động Làm Yama", false, function(state)
+	Config.AutoYama = state
+end)
+
+Tabs.Items:Toggle("Tự Động Làm Tushita", false, function(state)
+	Config.AutoTushita = state
+end)
+
+Tabs.Items:Toggle("Tự Động Làm Skull Guitar", false, function(state)
+	Config.AutoSkullGuitar = state
+end)
+
+Tabs.Items:Toggle("Tự Động Lấy Buddy Sword", false, function(state)
+	Config.AutoBuddySword = state
+end)
+
+Tabs.Race:Toggle("Tự Động Nâng Cấp / Kích Hoạt Tộc", false, function(state)
+	Config.AutoRaceAwaken = state
+end)
+
+Tabs.Stats:Toggle("Tự Động Cộng Melee", false, function(state)
+	Config.AutoStats.Melee = state
+end)
+
+Tabs.Stats:Toggle("Tự Động Cộng Defense", false, function(state)
+	Config.AutoStats.Defense = state
+end)
+
+Tabs.Stats:Toggle("Tự Động Cộng Sword", false, function(state)
+	Config.AutoStats.Sword = state
+end)
+
+Tabs.Stats:Toggle("Tự Động Cộng Gun", false, function(state)
+	Config.AutoStats.Gun = state
+end)
+
+Tabs.Stats:Toggle("Tự Động Cộng Blox Fruit", false, function(state)
+	Config.AutoStats.DemonFruit = state
+end)
+
+-- Vòng lặp Auto Farm Level
+task.spawn(function()
+	while task.wait(0.2) do
+		if Config.AutoFarmLevel then
+			pcall(function()
+				local info = checkLevelData()
+				equipWeaponByType(Config.Weapon)
+
+				local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+				local mainGui = playerGui and playerGui:FindFirstChild("Main")
+				local questGui = mainGui and mainGui:FindFirstChild("Quest")
+
+				if questGui and not questGui.Visible then
+					tpTo(info.QuestCFrame)
+					local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+					local commF = remotes and remotes:FindFirstChild("CommF_")
+					if commF then
+						commF:InvokeServer("StartQuest", info.QuestName, info.QuestIndex)
+					end
+				end
+
+				local _, mobHrp = findEnemyByName(info.MobName)
+				if mobHrp then
+					tpTo(mobHrp.CFrame * CFrame.new(0, 12, 0))
+				else
+					tpTo(info.MobCFrame)
+				end
+			end)
+		end
+	end
+end)
+
+-- Vòng lặp Đánh Nhanh (Fast Attack)
+task.spawn(function()
+	while task.wait(0.05) do
+		if Config.FastAttack then
+			pcall(function()
+				equipWeaponByType(Config.Weapon)
+				clickCenterScreen()
+			end)
+		end
+	end
+end)
+
+-- Vòng lặp Tự Động Cộng Chỉ Số
+task.spawn(function()
+	while task.wait(0.5) do
+		pcall(function()
+			local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+			local commF = remotes and remotes:FindFirstChild("CommF_")
+			if not commF then return end
+
+			if Config.AutoStats.Melee then
+				commF:InvokeServer("AddPoint", "Melee", 1)
+			end
+			if Config.AutoStats.Defense then
+				commF:InvokeServer("AddPoint", "Defense", 1)
+			end
+			if Config.AutoStats.Sword then
+				commF:InvokeServer("AddPoint", "Sword", 1)
+			end
+			if Config.AutoStats.Gun then
+				commF:InvokeServer("AddPoint", "Gun", 1)
+			end
+			if Config.AutoStats.DemonFruit then
+				commF:InvokeServer("AddPoint", "Demon Fruit", 1)
+			end
+		end)
+	end
+end)
+
+-- Vòng lặp các chế độ farm chuyên biệt (Bone / Cake / Ecto / Event / Items / Race)
+task.spawn(function()
+	while task.wait(0.35) do
+		pcall(function()
+			if Config.AutoBone then
+				equipWeaponByType(Config.Weapon)
+				local _, hrp = findEnemyByName(nil)
+				if hrp then tpTo(hrp.CFrame * CFrame.new(0, 12, 0)) end
+			elseif Config.AutoCake then
+				equipWeaponByType(Config.Weapon)
+				local _, hrp = findEnemyByName("Cake Prince") or findEnemyByName("Dough King")
+				if hrp then tpTo(hrp.CFrame * CFrame.new(0, 12, 0)) end
+			elseif Config.AutoEcto then
+				equipWeaponByType(Config.Weapon)
+				local _, hrp = findEnemyByName("Cursed Captain") or findEnemyByName("Ship Steward")
+				if hrp then tpTo(hrp.CFrame * CFrame.new(0, 12, 0)) end
+			elseif Config.AutoSeaEvent then
+				equipWeaponByType(Config.Weapon)
+				local _, hrp = findEnemyByName("Terrorshark") or findEnemyByName("Piranha") or findEnemyByName("Shark")
+				if hrp then tpTo(hrp.CFrame * CFrame.new(0, 14, 0)) end
+			elseif Config.AutoRaceAwaken then
+				local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+				local commE = remotes and remotes:FindFirstChild("CommE")
+				if commE then
+					commE:FireServer("ActivateAbility")
+				end
+			end
+		end)
+	end
+end)

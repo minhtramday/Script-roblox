@@ -1,5 +1,5 @@
 -- ============================================================
--- HDANH HUB - BLOX FRUIT (Full Code - NovaUILibrary + Combat/Farm)
+-- HDANH HUB - BLOX FRUIT (Full Code - Safe Distance Gather + Dynamic Target)
 -- ============================================================
 repeat task.wait() until game:IsLoaded()
 
@@ -58,16 +58,18 @@ _G.TuDanhXa          = true
 _G.TuDongCayCap      = false
 _G.TuDongDanhBoss    = false
 _G.GomQuai           = true
+_G.KhongGomBoss      = true
 _G.DungBypass        = true
 
 _G.CheDoDanh         = "FastAttack" -- "FastAttack" hoặc "FullCombo"
 _G.ChonBoss          = "The Gorilla King"
 _G.LoaiVuKhi         = "Melee"      -- "Melee", "Sword", "Blox Fruit", "Gun"
 _G.BanKinhDanh       = 80
+_G.BanKinhGom        = 90
 _G.TocDoDanh         = 0.05
-_G.DoCaoLoLung       = 24
+_G.DoCaoLoLung       = 26
 _G.TocDoBay          = 220
-_G.KhoangCachDuoiChan = 4
+_G.KhoangCachDuoiChan = 14         -- Khoảng cách an toàn dưới chân để quái khó đánh trúng player
 
 local ExtraConfig = {
 	AutoNearMob     = false,
@@ -93,7 +95,7 @@ local Mon, NameMon, NameQuest, QuestLv
 local _anchorY = nil
 local _anchorKey = nil
 
--- Tọa độ điểm farm / NPC nhiệm vụ dự phòng theo khu vực (Sea 1 / Sea 2 / Sea 3)
+-- Tọa độ dự phòng khi không tìm thấy quái sống hoặc object khớp tên trong map
 local QuestFarmCoords = {
 	-- Sea 1
 	["BanditQuest1"]     = CFrame.new(1059.37, 16.51, 1544.53),
@@ -117,7 +119,6 @@ local QuestFarmCoords = {
 	["PiratePortQuest"]  = CFrame.new(-289.76, 43.81, 5579.68)
 }
 
--- Dữ liệu Boss
 local BossData = {
 	["The Gorilla King"] = CFrame.new(-1088.75, 8.13, -488.55),
 	["Bobby"]            = CFrame.new(-1087.37, 46.94, 4040.14),
@@ -137,8 +138,25 @@ local BossData = {
 	["Greybeard"]        = CFrame.new(-5081.34, 85.22, 4257.35)
 }
 
+local BOSS_KEYWORDS = {
+	"boss", "king", "admiral", "lord", "god", "greybeard",
+	"saw", "yeti", "cyborg", "swan", "warden", "leader"
+}
+
+local function isBossEntity(mob)
+	if not mob then return false end
+	if BossData[mob.Name] then return true end
+	local lowerName = string.lower(tostring(mob.Name))
+	for _, kw in ipairs(BOSS_KEYWORDS) do
+		if string.find(lowerName, kw, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
 -- ============================================================
--- QUÉT REMOTE BYPASS (Từ attack.txt)
+-- QUÉT REMOTE BYPASS
 -- ============================================================
 local signedRemote, signedId
 for _, container in ipairs({
@@ -211,7 +229,7 @@ local function autoHaki()
 end
 
 -- ============================================================
--- CƠ CHẾ BAY LƠ LỬNG MƯỢT + GOM QUÁI DƯỚI CHÂN (KHÔNG BAY LÊN)
+-- CƠ CHẾ BAY LƠ LỬNG MƯỢT + GOM QUÁI DƯỚI CHÂN GIỮ KHOẢNG CÁCH AN TOÀN
 -- ============================================================
 local function setNoClip(char, enabled)
 	if not char then return end
@@ -274,37 +292,46 @@ local function flyAndHoverSmooth(targetCF, speed, dt)
 	hrp.CFrame = hrp.CFrame:Lerp(CFrame.new(nextPos), math.clamp((dt or 0.05) * 18, 0.25, 1))
 end
 
--- Gom quái dưới chân: chỉ hoạt động khi bật Cày Cấp + Gom Quái, khóa triệt để vận tốc để không bay lên
+-- Gom quái dưới chân có khoảng cách an toàn để tránh bị quái đánh trúng, khóa vận tốc không bay lên
 local function gatherMobsUnderFeet(hrp, targetName, offsetY)
 	if not _G.TuDongCayCap or not _G.GomQuai or not hrp then return end
+	if not targetName or targetName == "" then return end
 
-	local yOffset = math.clamp(tonumber(offsetY) or _G.KhoangCachDuoiChan, 2, 15)
-	local gatherPos = Vector3.new(hrp.Position.X, hrp.Position.Y - yOffset, hrp.Position.Z)
-	local gatherCF = CFrame.new(gatherPos)
+	local safeOffsetY = math.clamp(tonumber(offsetY) or _G.KhoangCachDuoiChan, 6, 35)
+	local gatherCF = CFrame.new(
+		hrp.Position.X,
+		hrp.Position.Y - safeOffsetY,
+		hrp.Position.Z
+	)
+	local maxGatherDist = tonumber(_G.BanKinhGom) or 90
 
 	local enemies = Workspace:FindFirstChild("Enemies")
 	if not enemies then return end
 
 	for _, mob in ipairs(enemies:GetChildren()) do
-		local mhrp = mob:FindFirstChild("HumanoidRootPart")
-		local mhum = mob:FindFirstChildOfClass("Humanoid")
-		if mhrp and mhum and mhum.Health > 0 then
-			local matched = (not targetName or targetName == "") or string.find(mob.Name, targetName, 1, true) ~= nil
-			if matched then
-				pcall(function()
-					mhum.PlatformStand = true
-					mhum.WalkSpeed = 0
-					mhum.JumpPower = 0
-					local anim = mhum:FindFirstChildOfClass("Animator")
-					if anim then anim:Destroy() end
+		if mob ~= LP.Character and mob.Name == targetName then
+			if not (_G.KhongGomBoss and isBossEntity(mob)) then
+				local mhrp = mob:FindFirstChild("HumanoidRootPart")
+				local mhum = mob:FindFirstChildOfClass("Humanoid")
+				if mhrp and mhum and mhum.Health > 0 then
+					local dist = (mhrp.Position - hrp.Position).Magnitude
+					if dist <= maxGatherDist then
+						pcall(function()
+							mhum.PlatformStand = true
+							mhum.WalkSpeed = 0
+							mhum.JumpPower = 0
+							local anim = mhum:FindFirstChildOfClass("Animator")
+							if anim then anim:Destroy() end
 
-					mhrp.AssemblyLinearVelocity = Vector3.zero
-					mhrp.AssemblyAngularVelocity = Vector3.zero
-					mhrp.CanCollide = false
-					mhrp.Size = Vector3.new(50, 50, 50)
-					mhrp.CFrame = gatherCF
-					mhrp.AssemblyLinearVelocity = Vector3.zero
-				end)
+							mhrp.AssemblyLinearVelocity = Vector3.zero
+							mhrp.AssemblyAngularVelocity = Vector3.zero
+							mhrp.CanCollide = false
+							mhrp.Size = Vector3.new(14, 14, 14)
+							mhrp.CFrame = gatherCF
+							mhrp.AssemblyLinearVelocity = Vector3.zero
+						end)
+					end
+				end
 			end
 		end
 	end
@@ -315,7 +342,7 @@ local function gatherMobsUnderFeet(hrp, targetName, offsetY)
 end
 
 -- ============================================================
--- CHECK LEVEL, NHẬN NHIỆM VỤ & TÌM MỤC TIÊU
+-- CHECK LEVEL, NHẬN NHIỆM VỤ & TÌM MỤC TIÊU ĐỘNG
 -- ============================================================
 function CheckLevel()
 	local lvl = LP.Data.Level.Value
@@ -417,7 +444,7 @@ local function ensureLevelQuest()
 	end
 end
 
-local function findNearestLivingMob(mobNameFilter)
+local function findNearestLivingMob(mobNameFilter, excludeBoss)
 	local char = LP.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local enemies = Workspace:FindFirstChild("Enemies")
@@ -425,11 +452,11 @@ local function findNearestLivingMob(mobNameFilter)
 
 	local bestMob, bestDist = nil, math.huge
 	for _, v in ipairs(enemies:GetChildren()) do
-		if v ~= char then
+		if v ~= char and not (excludeBoss and isBossEntity(v)) then
 			local mhrp = v:FindFirstChild("HumanoidRootPart")
 			local mhum = v:FindFirstChildOfClass("Humanoid")
 			if mhrp and mhum and mhum.Health > 0 then
-				local okName = (not mobNameFilter or mobNameFilter == "") or string.find(v.Name, mobNameFilter, 1, true) ~= nil
+				local okName = (not mobNameFilter or mobNameFilter == "") or (v.Name == mobNameFilter)
 				if okName then
 					local d = (mhrp.Position - hrp.Position).Magnitude
 					if d < bestDist then
@@ -441,6 +468,43 @@ local function findNearestLivingMob(mobNameFilter)
 		end
 	end
 	return bestMob, bestDist
+end
+
+local function getDynamicTargetCFrame(targetName, fallbackCF, excludeBoss)
+	local mob, _ = findNearestLivingMob(targetName, excludeBoss)
+	if mob and mob:FindFirstChild("HumanoidRootPart") then
+		local pos = mob.HumanoidRootPart.Position
+		return CFrame.new(pos.X, pos.Y + _G.DoCaoLoLung, pos.Z), true
+	end
+
+	if targetName and targetName ~= "" then
+		local foundPos = nil
+		pcall(function()
+			for _, obj in ipairs(Workspace:GetDescendants()) do
+				if obj.Name == targetName then
+					if obj:IsA("BasePart") then
+						foundPos = obj.Position
+						break
+					elseif obj:IsA("Model") then
+						local part = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
+						if part then
+							foundPos = part.Position
+							break
+						end
+					end
+				end
+			end
+		end)
+		if foundPos then
+			return CFrame.new(foundPos.X, foundPos.Y + _G.DoCaoLoLung, foundPos.Z), false
+		end
+	end
+
+	if fallbackCF then
+		return CFrame.new(fallbackCF.X, fallbackCF.Y + _G.DoCaoLoLung, fallbackCF.Z), false
+	end
+
+	return nil, false
 end
 
 -- ============================================================
@@ -461,9 +525,9 @@ local function scanTargets(radius, targetName)
 		for _, mob in ipairs(container:GetChildren()) do
 			if mob ~= char then
 				local mhrp = mob:FindFirstChild("HumanoidRootPart")
-				local mhum = mob:FindFirstChildOfClass("Humanoid")
+				local mhum = mob:FindFirstChild("Humanoid")
 				if mhrp and mhum and mhum.Health > 0 and (mhrp.Position - origin).Magnitude <= radius then
-					if not filter or string.find(mob.Name, filter, 1, true) then
+					if not filter or mob.Name == filter then
 						for _, part in ipairs(mob:GetChildren()) do
 							if part:IsA("BasePart") then
 								table.insert(list, { mob, part })
@@ -650,12 +714,18 @@ end)
 Tabs.Farm:Toggle("Gom Quái (Khi Bật Cày Cấp)", _G.GomQuai, function(v)
 	_G.GomQuai = v
 end)
-Tabs.Farm:Slider("Độ Cao Lơ Lửng", 4, 50, _G.DoCaoLoLung, function(v)
-	_G.DoCaoLoLung = tonumber(v) or 24
+Tabs.Farm:Toggle("Không Gom Boss", _G.KhongGomBoss, function(v)
+	_G.KhongGomBoss = v
+end)
+Tabs.Farm:Slider("Bán Kính Gom Quái", 20, 200, _G.BanKinhGom, function(v)
+	_G.BanKinhGom = tonumber(v) or 90
+end)
+Tabs.Farm:Slider("Độ Cao Lơ Lửng", 8, 60, _G.DoCaoLoLung, function(v)
+	_G.DoCaoLoLung = tonumber(v) or 26
 	_anchorY = nil
 end)
-Tabs.Farm:Slider("Khoảng Cách Quái Dưới Chân", 2, 15, _G.KhoangCachDuoiChan, function(v)
-	_G.KhoangCachDuoiChan = tonumber(v) or 4
+Tabs.Farm:Slider("Khoảng Cách An Toàn Dưới Chân", 6, 35, _G.KhoangCachDuoiChan, function(v)
+	_G.KhoangCachDuoiChan = tonumber(v) or 14
 end)
 Tabs.Farm:Slider("Tốc Độ Bay", 80, 400, _G.TocDoBay, function(v)
 	_G.TocDoBay = tonumber(v) or 220
@@ -719,7 +789,7 @@ Tabs.Event:Toggle("Khóa Góc Nhìn Trăng Tròn", false, function(v) ExtraConfi
 Tabs.Race:Toggle("Auto Kích Hoạt Tộc", false, function(v) ExtraConfig.AutoRaceAwaken = v end)
 
 -- ============================================================
--- VÒNG LẶP ĐÁNH + GOM QUÁI DƯỚI CHÂN (CHỈ KHI BẬT CÀY CẤP)
+-- VÒNG LẶP ĐÁNH + GOM QUÁI DƯỚI CHÂN (CHỈ KHI BẬT CÀY CẤP, BỎ QUA BOSS)
 -- ============================================================
 task.spawn(function()
 	while true do
@@ -746,7 +816,6 @@ task.spawn(function()
 			targetName = Mon
 		end
 
-		-- Gom quái chỉ hoạt động khi bật Tự Động Cày Cấp
 		if _G.TuDongCayCap then
 			gatherMobsUnderFeet(hrp, targetName, _G.KhoangCachDuoiChan)
 		end
@@ -765,7 +834,7 @@ task.spawn(function()
 end)
 
 -- ============================================================
--- VÒNG LẶP BAY LƠ LỬNG MƯỢT + NHẬN NHIỆM VỤ & FARM
+-- VÒNG LẶP BAY LƠ LỬNG MƯỢT + NHẬN NHIỆM VỤ & TỌA ĐỘ ĐỘNG
 -- ============================================================
 task.spawn(function()
 	while true do
@@ -787,20 +856,16 @@ task.spawn(function()
 		pcall(function()
 			if _G.TuDongDanhBoss then
 				local bossName = _G.ChonBoss
-				local targetBoss = findNearestLivingMob(bossName)
-				if targetBoss then
-					local bPos = targetBoss.HumanoidRootPart.Position
-					if _anchorKey ~= ("Boss_" .. bossName) or not _anchorY then
-						_anchorKey = "Boss_" .. bossName
-						_anchorY = bPos.Y + _G.DoCaoLoLung
+				local targetCF, hasLiveMob = getDynamicTargetCFrame(bossName, BossData[bossName], false)
+				if targetCF then
+					local key = (hasLiveMob and "LiveBoss_" or "FallbackBoss_") .. bossName
+					if _anchorKey ~= key or not _anchorY then
+						_anchorKey = key
+						_anchorY = targetCF.Position.Y
 					end
-					flyAndHoverSmooth(CFrame.new(bPos.X, _anchorY, bPos.Z), _G.TocDoBay, dt)
+					flyAndHoverSmooth(CFrame.new(targetCF.Position.X, _anchorY, targetCF.Position.Z), _G.TocDoBay, dt)
 				else
 					_anchorY = nil
-					local spawnCF = BossData[bossName]
-					if spawnCF then
-						flyAndHoverSmooth(CFrame.new(spawnCF.X, spawnCF.Y + _G.DoCaoLoLung, spawnCF.Z), _G.TocDoBay, dt)
-					end
 				end
 				return
 			end
@@ -811,33 +876,29 @@ task.spawn(function()
 
 				ensureLevelQuest()
 
-				local targetMob = findNearestLivingMob(Mon)
-				if targetMob then
-					local mPos = targetMob.HumanoidRootPart.Position
-					if _anchorKey ~= ("Mob_" .. Mon) or not _anchorY then
-						_anchorKey = "Mob_" .. Mon
-						_anchorY = mPos.Y + _G.DoCaoLoLung
+				local fallbackCF = NameQuest and QuestFarmCoords[NameQuest]
+				local targetCF, hasLiveMob = getDynamicTargetCFrame(Mon, fallbackCF, _G.KhongGomBoss)
+				if targetCF then
+					local key = (hasLiveMob and "LiveMob_" or "FallbackMob_") .. Mon
+					if _anchorKey ~= key or not _anchorY then
+						_anchorKey = key
+						_anchorY = targetCF.Position.Y
 					end
-					flyAndHoverSmooth(CFrame.new(mPos.X, _anchorY, mPos.Z), _G.TocDoBay, dt)
+					flyAndHoverSmooth(CFrame.new(targetCF.Position.X, _anchorY, targetCF.Position.Z), _G.TocDoBay, dt)
 				else
 					_anchorY = nil
-					local questCF = NameQuest and QuestFarmCoords[NameQuest]
-					if questCF then
-						flyAndHoverSmooth(CFrame.new(questCF.X, questCF.Y + _G.DoCaoLoLung, questCF.Z), _G.TocDoBay, dt)
-					end
 				end
 				return
 			end
 
 			if ExtraConfig.AutoNearMob then
-				local nearestMob = findNearestLivingMob(nil)
-				if nearestMob then
-					local nPos = nearestMob.HumanoidRootPart.Position
-					if _anchorKey ~= ("Near_" .. nearestMob.Name) or not _anchorY then
-						_anchorKey = "Near_" .. nearestMob.Name
-						_anchorY = nPos.Y + _G.DoCaoLoLung
+				local targetCF, hasLiveMob = getDynamicTargetCFrame(nil, nil, _G.KhongGomBoss)
+				if targetCF and hasLiveMob then
+					if _anchorKey ~= "NearMob" or not _anchorY then
+						_anchorKey = "NearMob"
+						_anchorY = targetCF.Position.Y
 					end
-					flyAndHoverSmooth(CFrame.new(nPos.X, _anchorY, nPos.Z), _G.TocDoBay, dt)
+					flyAndHoverSmooth(CFrame.new(targetCF.Position.X, _anchorY, targetCF.Position.Z), _G.TocDoBay, dt)
 				else
 					_anchorY = nil
 				end
